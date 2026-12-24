@@ -13,7 +13,7 @@ if(!(Test-Path -LiteralPath "$NativeBuildDirectory/CMakeCache.txt")){
 }
 & cmake @arguments
 if($LASTEXITCODE){throw 'Standalone native audio configuration failed.'}
-& cmake --build $NativeBuildDirectory --config Release --target DoomSNESAudio --parallel 4
+& cmake --build $NativeBuildDirectory --config Release --target DoomSNESAudio DoomSNESMp3 --parallel 4
 if($LASTEXITCODE){throw 'Standalone native audio build failed.'}
 $dll=Join-Path $OutputDirectory 'DoomSNESAudio.dll'
 $bytes=[IO.File]::ReadAllBytes($dll)

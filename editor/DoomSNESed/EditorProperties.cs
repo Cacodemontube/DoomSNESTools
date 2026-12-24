@@ -8,7 +8,7 @@ namespace DoomSNESed {
     public class ThingTypeConverter:StringConverter {
         public override bool GetStandardValuesSupported(ITypeDescriptorContext c) {return true;}
         public override bool GetStandardValuesExclusive(ITypeDescriptorContext c) {return true;}
-        public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext c) {return new StandardValuesCollection(Context.Rom.ObjectNames.Take(64).Where((s,i)=>i==0 || i>=5).ToArray());}
+        public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext c) {return new StandardValuesCollection(Context.Rom.ObjectNames.Where((s,i)=>(i==0 || i>=4)&&Context.Rom.PlaceableObject(i)).ToArray());}
     }
     public class WallTextureConverter:Int32Converter {
         public override bool GetStandardValuesSupported(ITypeDescriptorContext c) {return true;}
@@ -27,15 +27,18 @@ namespace DoomSNESed {
     public class FloorColorConverter:FlatTextureConverter {
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext c) {return new StandardValuesCollection(Context.Rom.FlatTextures.Where(id=>id!=255).ToArray());}
     }
-    [TypeConverter(typeof(FriendlyEnumConverter))]public enum SectorEffect {Normal=0,RandomBlink=1,BlinkHalfSecond=2,BlinkOneSecond=3,DamageAndBlink=4,MediumDamage=5,LowDamage=7,LightOscillation=8,Secret=9,ExitDamage=11,SyncedOneSecondBlink=12,SyncedHalfSecondBlink=13,HighDamage=16}
+    [TypeConverter(typeof(SectorActionEffectConverter))]public enum SectorEffect {Normal=0,RandomBlink=1,BlinkHalfSecond=2,BlinkOneSecond=3,DamageAndBlink=4,MediumDamage=5,LowDamage=7,LightOscillation=8,Secret=9,ExitDamage=11,SyncedOneSecondBlink=12,SyncedHalfSecondBlink=13,HighDamage=16}
     public class ThingProperties {
         protected readonly Thing t; public ThingProperties(Thing value) {t=value;}
         [Category("Object"),TypeConverter(typeof(ThingTypeConverter)),DisplayName("Type")]
         public string Kind {get{return Context.Rom.ObjectName(t.Type);}set {
-            int type=Array.IndexOf(Context.Rom.ObjectNames,value);Bin.Require(type==0 || (type>=5 && type<64),"Unsupported object type.");
+            int type=Array.IndexOf(Context.Rom.ObjectNames,value);Bin.Require((type==0||type>=4)&&Context.Rom.PlaceableObject(type),"Unsupported object type.");
             Thing template=Context.Rom.Project.Maps.SelectMany(m=>m.Things).FirstOrDefault(x=>x.Type==type);
-            int flags=template==null?(type<=14?0xe8:type==49?0xa8:0x80):template.Flags&0xe8;
-            t.Type=type;t.Flags=flags|(t.Flags&7);if(type==0)t.Flags|=7;
+            int flags=Context.Rom.IsWeaponPickup(type)?0x88:template==null?(type<=14||type>=70?0xe8:type==49?0xa8:0x80):template.Flags&0xe8;
+            // A deathmatch marker uses the multiplayer bit to stay out of both
+            // object lists. Never transfer its marker bit into a regular item.
+            int keep=XbandPractice.Includes(3,t.Type)&&XbandPractice.Includes(3,type)?23:7;
+            t.Type=type;t.Flags=flags|(t.Flags&keep);if(type==0)t.Flags|=7;if(type==4)t.Flags|=16;
         }}
         [Category("Position")]public int X {get{return t.X;}set{t.X=value;}}
         [Category("Position")]public int Y {get{return t.Y;}set{t.Y=value;}}
@@ -44,8 +47,16 @@ namespace DoomSNESed {
         [Category("Skills")]public bool Easy {get{return(t.Flags&1)!=0;}set{Set(1,value);}}
         [Category("Skills")]public bool Medium {get{return(t.Flags&2)!=0;}set{Set(2,value);}}
         [Category("Skills")]public bool Hard {get{return(t.Flags&4)!=0;}set{Set(4,value);}}
-        [Category("Object"),ReadOnly(true)]public bool MultiplayerOnly {get{return(t.Flags&16)!=0;}}
-        void Set(int bit,bool enabled) {Bin.Require(t.Type!=0 || enabled,"Player start must appear at every skill.");t.Flags=enabled?t.Flags|bit:t.Flags&~bit;}
+        internal static ThingProperties For(Thing value){
+            if(value.Type<6)return new FacingThingProperties(value);
+            if(XbandPractice.Includes(3,value.Type))return new PracticeThingProperties(value);
+            return new ThingProperties(value);
+        }
+        protected void Set(int bit,bool enabled) {Bin.Require(t.Type!=0 || enabled,"Player start must appear at every skill.");t.Flags=enabled?t.Flags|bit:t.Flags&~bit;}
+    }
+    public sealed class PracticeThingProperties:ThingProperties {
+        public PracticeThingProperties(Thing value):base(value){}
+        [Category("Object"),DisplayName("Multiplayer only"),Description("Hide this monster or pickup in single player unless the matching XBAND practice option is enabled in DoomSNESconv. Skill flags still apply.")]public bool MultiplayerOnly {get{return(t.Flags&16)!=0;}set{Bin.Require(XbandPractice.Includes(3,t.Type),"Select a standard monster or pickup. Player starts and scenery keep their native flags.");Set(16,value);}}
     }
     public class FacingThingProperties:ThingProperties {
         public FacingThingProperties(Thing value):base(value) {}
@@ -81,7 +92,7 @@ namespace DoomSNESed {
         [Category("Links")]public int NearSector {get{return f.Near;}}
         [Category("Links")]public int FarSector {get{return f.Far;}}
     }
-    [TypeConverter(typeof(FriendlyEnumConverter))]public enum NativeAction {
+    [TypeConverter(typeof(NativeActionChoiceConverter))]public enum NativeAction {
         None=0,DoorOpenWaitCloseUse=1,DoorOpenStayWalkOnce=2,DoorCloseWalkOnce=3,FloorRaiseToCeilingWalkOnce=5,
         StairsRaise8Use=7,StairsRaise8WalkOnce=8,DonutUse=9,LiftLowerWaitRaiseWalkOnce=10,ExitLevelUse=11,LightFullWalkOnce=13,
         FloorRaise32Use=14,DoorCloseWaitOpenWalkOnce=16,FloorRaiseNextUse=18,FloorLowerHighestWalkOnce=19,FloorRaiseNextChangeUse=20,LiftLowerWaitRaiseUseOnce=21,
@@ -91,7 +102,7 @@ namespace DoomSNESed {
         FloorRaiseToCeilingMinus8WalkOnce=56,FloorRaise24WalkOnce=58,FloorRaise24ChangeWalkOnce=59,TaggedDoorOpenUseRepeat=61,LiftLowerWaitRaiseUseRepeat=62,
         TaggedDoorOpenWaitCloseUseRepeat=63,FloorLowerHighestPlus8UseRepeat=70,CrusherWalkRepeat=73,CrusherStopWalkRepeat=74,TaggedDoorCloseWalkRepeat=75,
         CrusherFastWalkRepeat=77,FloorLowerLowestWalkRepeat=82,TaggedDoorOpenWalkRepeat=86,MovingFloorStartWalkRepeat=87,LiftLowerWaitRaiseWalkRepeat=88,
-        MovingFloorStopWalkRepeat=89,TaggedDoorOpenWaitCloseWalkRepeat=90,FloorRaiseToCeilingWalkRepeat=91,TeleportWalkRepeat=97,FloorLowerHighestPlus8WalkRepeat=98,FloorLowerHighestUse=102
+        MovingFloorStopWalkRepeat=89,TaggedDoorOpenWaitCloseWalkRepeat=90,FloorRaiseToCeilingWalkRepeat=91,TeleportWalkRepeat=97,FloorLowerHighestPlus8WalkRepeat=98,FloorLowerHighestUse=102,TaggedDoorOpenStayUseOnce=103
     }
     public class EditableSectorProperties:SectorProperties {
         readonly Map map;readonly int index;public EditableSectorProperties(Map m,int sector):base(m.Sectors[sector]){map=m;index=sector;}
@@ -117,7 +128,18 @@ namespace DoomSNESed {
         readonly Map map;readonly Wall wall;public LineProperties(Map m,int index){map=m;wall=m.Walls[index];}
         void Enable(){GeometryTools.Enable(map,Context.Rom.MakeRoom(map.Slot,1024,1024).RoomTexture);}
         [Category("Behavior"),DisplayName("Action"),Description("Native SNES line action. Use means press Use/Open; Walk means cross the line. Tagged actions need a matching sector tag.")]
-        public NativeAction Action {get{return(NativeAction)wall.Type;}set{Bin.Require(Enum.IsDefined(typeof(NativeAction),value),"Choose a supported SNES action from the list.");Bin.Require(EngineActions.Doors[(int)value]!=1 || GeometryTools.Far(map,wall)>=0,"A manual door needs a two-sided boundary into a door sector.");Enable();wall.Type=(int)value;}}
+        public NativeAction Action {get{return(NativeAction)(LineTextDocument.IsAction(wall.Type)?LineTextDocument.TypeForMode(LineTextDocument.Mode(wall,Context.Rom==null?new LineTextOptions():Context.Rom.Project.Engine.TextTriggers??new LineTextOptions())):wall.Type);}set{bool text=LineTextDocument.IsAction((int)value);Bin.Require(text||Enum.IsDefined(typeof(NativeAction),value),"Choose a supported SNES action from the list.");Bin.Require(text||EngineActions.Doors[(int)value]!=1 || GeometryTools.Far(map,wall)>=0,"A manual door needs a two-sided boundary into a door sector.");Enable();if(wall.Type!=(int)value)wall.SourceFloorAction=0;wall.Type=(int)value;wall.TextTrigger=text?(wall.TextTrigger??""):null;wall.TextActivation=text?(LineTextActivation?)LineTextDocument.ModeForType((int)value):null;}}
+        [Category("Behavior"),DisplayName("Floor destination"),Description("Imported switch actions can use a custom height in the native floor table. Choosing a different action restores the default behavior.")]
+        public string FloorDestination {get{
+            if(wall.Type==14)return wall.SourceFloorAction==15?"Raise by 24 (PWAD)":"Raise by 32";
+            if(wall.Type==18&&wall.SourceFloorAction==55)return "8 below lowest surrounding ceiling (PWAD)";
+            if(wall.Type==18)return wall.SourceFloorAction==101?"Lowest surrounding ceiling (PWAD)":"Next higher floor";
+            return "Standard";
+        }}
+        [Category("Text trigger"),DisplayName("Displayed text"),Description("Text shown by the selected W1/WR walk-over or S1/SR Use action. Use switches operate from their front side, within native reach. Configure appearance and duration in DoomSNESconv / Engine / Actions / Text triggers.")]
+        public string DisplayedText {get{return wall.TextTrigger??"";}set{Bin.Require(LineTextDocument.IsAction(wall.Type),"Choose a Display text action first.");Enable();wall.TextTrigger=value??"";}}
+        [Category("Text trigger"),DisplayName("Activation"),Description("W1: cross once. WR: cross repeatedly. S1: press Use once. SR: press Use repeatedly. Use actions operate on the linedef front side, within the engine's normal reach."),RefreshProperties(RefreshProperties.All)]
+        public LineTextActivation TextActivation {get{return LineTextDocument.IsAction(wall.Type)?LineTextDocument.Mode(wall,Context.Rom==null?new LineTextOptions():Context.Rom.Project.Engine.TextTriggers??new LineTextOptions()):LineTextActivation.Legacy;}set{Bin.Require(value>=LineTextActivation.W1&&value<=LineTextActivation.SR,"Choose W1, WR, S1 or SR.");Bin.Require(LineTextDocument.IsAction(wall.Type),"Choose a Display text action first.");Action=(NativeAction)LineTextDocument.TypeForMode(value);}}
         [Category("Behavior"),DisplayName("Target tag")]
         public int Tag {get{return wall.Tag;}set{Bin.Require(value>=0&&value<=255,"Tags must be 0..255.");Enable();wall.Tag=value;}}
         [Category("Collision"),Description("Block passage even when there is a sector on both sides.")]

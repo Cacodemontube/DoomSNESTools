@@ -1,0 +1,34 @@
+using System;using System.Linq;using System.Collections.Generic;
+namespace DoomSNESed {
+ // Compile verified player timing into the actor's independent animation.
+ // Sound-only callbacks use the verified native no-damage entry;
+ // conditional refire emits an owned loop operand for the private callback.
+ public static class ActorWeaponScript {
+  static int End(byte[] source,MarineActorProgram program){ActorAttackProgram.Calls(source,program);int p=ActorAttackProgram.Start(source,program);for(int guard=0;guard<256;guard++){int op=program.Bytes[p++];if(op==0x80)return p+2;if(op<128)p++;else{int queue=Bin.U16(program.Bytes,p);p+=2+(queue==0x90a5?4:2);}}throw new System.IO.InvalidDataException("Actor attack did not terminate.");}
+  public static MarineActorProgram Build(byte[] source,MarineActorProgram input,ActorWeaponPlan plan,bool independentFollowup=false){var catalog=AddedSoundCatalog.Find(source);return Build(source,input,plan,independentFollowup,catalog==null?107:107+catalog.Sounds.Length);}
+  internal static MarineActorProgram Build(byte[] source,MarineActorProgram input,ActorWeaponPlan plan,bool independentFollowup,int soundCount,int[] visualSprites=null){
+   Bin.Require(plan!=null&&plan.Frames!=null&&plan.Frames.Length>0&&plan.Frames.All(f=>f!=null&&f.Ticks>=1&&f.Ticks<=127&&(f.Event==ActorWeaponEvent.None||f.Event==ActorWeaponEvent.Fire||f.Event==ActorWeaponEvent.SoundOnly||f.Event==ActorWeaponEvent.ConditionalRefire))&&plan.FireCount>=1&&plan.FireCount<=ActorFiringPlan.MaximumBurst,"Invalid actor weapon script plan.");
+   Bin.Require(soundCount>=107&&soundCount<=120&&plan.SoundCount>=107&&plan.SoundCount<=soundCount&&input.SoundCount>=107&&input.SoundCount<=soundCount,"Actor weapon sound context exceeds the installed catalog.");var program=input.Relocate(input.Address,Math.Max(input.SoundCount,plan.SoundCount));int start=ActorAttackProgram.Start(source,program),end=End(source,program);var visuals=visualSprites??ActorAttackTiming.Frames(source,program).Select(f=>f.Sprite).ToArray();Bin.Require(visuals.Length>0,"Actor weapon has no visual frames.");bool close=ActorAttackProgram.CloseMelee(source,program);int raw=(int)ActorAttackProgram.Get(source,program,close);var script=new List<byte>();var refires=new List<int>();var oldRefires=ActorAttackProgram.RefireOperands(source,program);
+   Bin.Require(plan.Frames.Count(f=>f.Event==ActorWeaponEvent.ConditionalRefire)<=1,"Only one refire decision is supported per weapon cycle.");
+   Bin.Require(plan.Attack==ActorNativeAttack.Melee||plan.Attack==ActorNativeAttack.Hitscan?raw==(int)plan.Attack:EnemyAttacks.CarrierActions.Contains(raw),"Assign the weapon's native attack/carrier before compiling its animation.");
+   if(!independentFollowup&&plan.Attack==ActorNativeAttack.Hitscan)Bin.Require(plan.Frames.Where(f=>f.Event==ActorWeaponEvent.SoundOnly).All(f=>f.Sound==plan.Sound),"Distinct hitscan follow-up sound requires an independent sound dispatcher.");
+   for(int i=0;i<plan.Frames.Length;i++){
+    var frame=plan.Frames[i];if(frame.Event==ActorWeaponEvent.Fire){script.Add(0x81);script.Add(close?(byte)0xa5:(byte)0x92);script.Add(0x90);int primary=close?(int)ActorNativeAttack.Melee:raw;script.Add((byte)primary);script.Add((byte)(primary>>8));if(close){script.Add((byte)raw);script.Add((byte)(raw>>8));}}
+    if(frame.Event==ActorWeaponEvent.SoundOnly){Bin.Require(frame.Sound>=0&&frame.Sound<plan.SoundCount,"Invalid follow-up sound.");int soundAction=independentFollowup?ActorFollowupSoundCode.NearAddress:(int)ActorNativeAttack.SoundOnly;script.AddRange(new byte[]{0x81,0x92,0x90,(byte)soundAction,(byte)(soundAction>>8)});}
+    if(frame.Event==ActorWeaponEvent.ConditionalRefire){Bin.Require(plan.Frames.Take(i).Any(f=>f.Event==ActorWeaponEvent.Fire),"Refire must follow a timed firing frame.");int function=ActorRefireCallbackCode.NearAddress;script.Add(0x81);script.Add((byte)function);script.Add((byte)(function>>8));refires.Add(start+script.Count);script.Add(0);script.Add(0);}
+    int cycleFrames=WeaponEngine.Weapons[plan.Weapon].Count,cycleIndex=(frame.Source-WeaponEngine.Weapons[plan.Weapon].First)/6;if(cycleIndex<0||cycleIndex>=cycleFrames)cycleIndex=i%cycleFrames;script.Add((byte)frame.Ticks);script.Add((byte)visuals[Math.Min(visuals.Length-1,cycleIndex*visuals.Length/cycleFrames)]);
+   }
+   script.Add(0x80);script.Add(0);script.Add(0);int delta=script.Count-(end-start),newEnd=end+delta;Bin.Require(program.Address+program.Bytes.Length+delta<=0x200000,"Actor weapon script exceeds bank5F.");
+   Func<int,int> map=position=>{if(position<start)return position;if(position>=end)return position+delta;Bin.Require(position==start,"Another state enters the middle of the replaced attack animation.");return start;};
+   var bytes=new byte[program.Bytes.Length+delta];Buffer.BlockCopy(program.Bytes,0,bytes,0,start);Buffer.BlockCopy(script.ToArray(),0,bytes,start,script.Count);Buffer.BlockCopy(program.Bytes,end,bytes,newEnd,program.Bytes.Length-end);var links=new List<int>();
+   foreach(int field in program.Relocations){if(field==end-2||oldRefires.Contains(field))continue;Bin.Require(field+1<start||field>=end,"Unexpected state link inside the attack animation.");int target=0x1f0000+Bin.U16(program.Bytes,field)-program.Address;int next=map(field);Bin.W16(bytes,next,program.Address+map(target));links.Add(next);}
+   Bin.Require(program.Relocations.Contains(end-2),"Attack return lacks relocation ownership.");int returnTarget=0x1f0000+Bin.U16(program.Bytes,end-2)-program.Address;Bin.W16(bytes,newEnd-2,program.Address+map(returnTarget));links.Add(newEnd-2);foreach(int field in refires){Bin.W16(bytes,field,program.Address+start);links.Add(field);}links.Sort();
+   program.Bytes=bytes;program.ScriptLength+=delta;program.Relocations=links.ToArray();program.InternalPointers=links.Count-3;
+   if(plan.Attack==ActorNativeAttack.Melee||plan.Attack==ActorNativeAttack.Hitscan){int damage=plan.Attack==ActorNativeAttack.Melee?11:13,sound=plan.Attack==ActorNativeAttack.Melee?17:19;Bin.Require(plan.Damage>=0&&plan.Damage<=32767&&plan.Sound>=0&&plan.Sound<plan.SoundCount,"Invalid weapon damage or sound.");Bin.W16(program.Bytes,damage,plan.Damage);Bin.W16(program.Bytes,sound,0xfe00+plan.Sound);}
+   var follow=plan.Frames.Where(f=>f.Event==ActorWeaponEvent.SoundOnly).ToArray();if(follow.Length>0){Bin.Require(follow.All(f=>f.Sound==follow[0].Sound),"Multiple distinct follow-up sounds are not supported.");if(independentFollowup)program=ActorFollowupProfile.Set(program,follow[0].Sound);else Bin.W16(program.Bytes,19,0xfe00+follow[0].Sound);}
+   if(!independentFollowup||follow.Length==0)program=ActorFollowupProfile.Clear(program);
+   ActorAttackProgram.Calls(source,program);Bin.Require(ActorAttackTiming.Duration(source,program)==plan.CycleTicks,"Compiled weapon timing differs.");return program.Relocate(program.Address);
+  }
+ }
+}
+

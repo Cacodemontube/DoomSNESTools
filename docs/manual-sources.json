@@ -1,0 +1,39 @@
+{
+  "purpose": "Current user workflows integrated and rewritten from archived guides; old test claims/build paths are not promoted.",
+  "chapters": {
+    "Detailed project workflow": [
+      "DOOMSNES-TOOLS-PROJECTS.md",
+      "editor/LEVEL-EDIT-HANDOFF.md"
+    ],
+    "Campaign and optimization reference": [
+      "editor/CAMPAIGN-STORAGE-FIX.md"
+    ],
+    "Map editing reference": [
+      "DOOMSNES-TOOLS-MAP-OFFSETS.md",
+      "editor/MAP-CLIPBOARD.md"
+    ],
+    "Graphics reference": [
+      "editor/TOOLS-0.18.md",
+      "editor/TOOLS-0.19.md"
+    ],
+    "Music reference": [
+      "DOOMSNES-TOOLS-MUSIC-SIZE-BENDS.md",
+      "DOOMSNES-TOOLS-MUSIC-OPTIMIZATION-EXAMPLES.md",
+      "DOOMSNES-TOOLS-ENGINE-MUSIC-REFINEMENT.md",
+      "editor/MUSIC-TRANSITION-FIX.md"
+    ],
+    "Engine behavior reference": [
+      "DOOMSNES-TOOLS-COMBAT-UPDATE.md",
+      "DOOMSNES-TOOLS-AI-DISTANCES.md",
+      "DOOMSNES-TOOLS-PALETTE-EFFECTS.md",
+      "editor/CONTROLLER-MAPPING.md",
+      "editor/GAMEPLAY-HUD.md",
+      "editor/MOVEMENT-PREVIEW.md"
+    ]
+  },
+  "currentAdditions": [
+    "NativeFeedbackTiming.cs",
+    "MacAppearance.cs",
+    "Preview-only compact CMake and automatic-input profile"
+  ]
+}

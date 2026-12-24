@@ -9,10 +9,11 @@ namespace DoomSNESed {
         Bitmap bitmap;string caption="Select a wall or sector to preview its ROM asset.";
         public bool HasImage {get{return bitmap!=null;}}
         public AssetPreview() {DoubleBuffered=true;Dock=DockStyle.Bottom;Height=160;BackColor=Color.FromArgb(25,29,35);}
-        public static Color Palette(Rom rom,int index) {
+        public static Color Palette(Rom rom,int index) {return PaletteBytes(rom.Bytes,index);}
+        public static Color PaletteBytes(byte[] bytes,int index) {
             // RLRGBs, normal palette, USA retail. Verified against the guest
             // CGRAM dump; colours and pixels are read from the user's ROM.
-            int rgb=Bin.U16(rom.Bytes,RomLayout.At(rom.Bytes,0x1c1358)+index*2);
+            int rgb=Bin.U16(bytes,RomLayout.At(bytes,0x1c1358)+index*2);
             return Color.FromArgb((rgb&31)*255/31,((rgb>>5)&31)*255/31,((rgb>>10)&31)*255/31);
         }
         public Bitmap CopyImage() {return bitmap==null?null:new Bitmap(bitmap);}
@@ -44,10 +45,9 @@ namespace DoomSNESed {
             Invalidate();
         }
         protected override void OnPaint(PaintEventArgs e) {
-            base.OnPaint(e);e.Graphics.DrawString(caption,Font,Brushes.Silver,new RectangleF(8,8,Width-16,35));
+            base.OnPaint(e);using(var brush=new SolidBrush(Theme.Text))e.Graphics.DrawString(caption,Font,brush,new RectangleF(8,8,Width-16,35));
             if(bitmap!=null) {float scale=Math.Min((Width-20f)/bitmap.Width,(Height-48f)/bitmap.Height);int w=(int)(bitmap.Width*scale),h=(int)(bitmap.Height*scale);e.Graphics.InterpolationMode=InterpolationMode.NearestNeighbor;e.Graphics.PixelOffsetMode=PixelOffsetMode.Half;e.Graphics.DrawImage(bitmap,new Rectangle((Width-w)/2,42,w,h),0,0,bitmap.Width,bitmap.Height,GraphicsUnit.Pixel);}
         }
         protected override void Dispose(bool disposing) {if(disposing && bitmap!=null)bitmap.Dispose();base.Dispose(disposing);}
     }
 }
-

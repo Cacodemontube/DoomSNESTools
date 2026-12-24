@@ -5,6 +5,10 @@ namespace DoomSNESed {
         static readonly int[] Misc={0x1ffbf1,0x15febc,0x14fd6c,0x18fe9e,0x1ffcf8,0x1ff7ef,0x11fe39,0x17fecb};
         static readonly int[] Chars={0x1ffcdc,0x15ffdd,0x14ffe2,0x18ffd9,0x1ffde0,0x1ff933,0x11ff8d,0x17ffdc};
         static readonly int[] Frames={4,4,6,4,4,6,4,3};
+        public sealed class Cell {public int Tile,X,Y,Palette,Flags;public bool FlipX,FlipY;}
+        public static int FrameCount(int weapon){Bin.Require(weapon>=0&&weapon<Frames.Length,"Unknown weapon.");return Frames[weapon];}
+        public static Cell[] Frame(byte[] rom,int weapon,int frame){return Frame(rom,weapon,frame,null);}
+        public static Cell[] Frame(byte[] rom,int weapon,int frame,WeaponCutData cut){Bin.Require(frame>=0&&frame<FrameCount(weapon),"Unknown weapon image.");byte[] images=cut==null?rom:cut.Images,misc=cut==null?rom:cut.Misc,chars=cut==null?rom:cut.Chars;int entry=(cut==null?RomLayout.At(rom,Images[weapon]):0)+frame*4,m=(cut==null?RomLayout.At(rom,Misc[weapon]):0)+Bin.U16(images,entry+2),count=misc[m++];var reader=new Reader(chars,cut==null?RomLayout.At(rom,Chars[weapon]):0);reader.Seek(Bin.U16(images,entry));var cells=new Cell[count];for(int i=0;i<count;i++){int p=m+i*3,flags=misc[p];cells[i]=new Cell{Flags=flags,Tile=reader.Next(),X=128+(sbyte)misc[p+1],Y=128+(sbyte)misc[p+2],Palette=128+((flags>>1)&7)*16,FlipX=(flags&64)!=0,FlipY=(flags&128)!=0};}return cells;}
         // Decode DoomFX rlweapons.a _GetCharDataMChr, including nested duplicates.
         sealed class Reader {
             byte[] b;int root,p,last,mode,left,budget=20000;System.Collections.Generic.Stack<int[]> stack=new System.Collections.Generic.Stack<int[]>();int remaining=-1;

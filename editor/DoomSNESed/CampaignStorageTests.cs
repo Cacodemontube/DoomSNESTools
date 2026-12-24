@@ -16,13 +16,13 @@ namespace DoomSNESed {
                 Check(rom.Budget.MapBytesReclaimed==(count==22?0:rom.Project.Maps.Where(m=>!rom.Project.CampaignSlots.Contains(m.Slot)).Sum(m=>rom.GetSection(m.Slot,"A").Size+rom.GetSection(m.Slot,"B").Size)-rom.Budget.MapSlotOverhead),"accurate reclaimed byte count");
                 if(count==1)Check(rom.Budget.MapBytesReclaimed>512000,"single-map campaign reclaims substantial original map storage");
                 foreach(var map in rom.Project.Maps){if(rom.Project.CampaignSlots.Contains(map.Slot)){Check(Bin.U16(built,Rom.TableBank+0x35d2+map.Slot*2)==map.Sectors.Count,"selected sectors retained");continue;}
-                    Check(Bin.U16(built,Rom.TableBank+0x35d2+map.Slot*2)==1,"retired slot contains a tiny valid fallback");
+                    Check(CampaignStorage.Empty(built,map.Slot),"disabled slot is absent in all native map tables");
                     Section a=rom.GetSection(map.Slot,"A");Check(built.Skip(a.Start+512).Take(a.Size-512).All(v=>v==255),"original disabled geometry is physically removed");
                 }
                 string target=Path.Combine(folder,"selected-"+count+".sfc"),project=Path.Combine(folder,"selected-"+count+".sned");File.WriteAllBytes(target,built);rom.SavePatch(Path.ChangeExtension(target,".dse"),built);rom.SaveProject(project);
                 var opened=new Rom(path,resources);opened.LoadProject(project);Check(opened.Compile().SequenceEqual(built),"SNED deterministic round-trip");
                 // The exported ROM remains readable, including its fixed slots.
-                Check(new Rom(target,resources).Project.Maps.Count==22,"stripped ROM remains editable");
+                Check(CampaignStorage.Playable(new Rom(target,resources).Project).Count()==count,"only selected maps reopen");
                 Console.WriteLine("Campaign "+count+" selected: "+CampaignStorage.Report(rom.Budget).Trim());
                 if(count==1){
                     for(int module=0;module<48;module++)Check(AudioRom.Module(built,module).SequenceEqual(AudioRom.Module(rom.Bytes,module)),"stripping changed original audio module "+module);

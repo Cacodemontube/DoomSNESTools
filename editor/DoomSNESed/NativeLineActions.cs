@@ -1,0 +1,40 @@
+using System;using System.Linq;using System.Collections.Generic;using System.ComponentModel;using System.Globalization;
+namespace DoomSNESed {
+ [TypeConverter(typeof(FriendlyEnumConverter))]public enum NativeDoorUseBehavior {OpenAndStay,OpenWaitClose}
+ public static class NativeLineActions {
+  public const int UseTable=0x366f,WalkTable=0x2d03;
+  sealed class Family {internal int[] Ids,Routes;internal bool Use,DoorMode;internal Family(bool use,bool door,int[] ids,params int[] routes){Use=use;DoorMode=door;Ids=ids;Routes=routes;}}
+  static readonly Family[] Families={
+   new Family(true,true,new[]{29,61,63,103},0xb73f,0xb74e,0xb744,0xb753),
+   new Family(true,false,new[]{9,14,18,20,23,70,102},0xb8ae,0xb8a9),
+   new Family(true,false,new[]{21,62},0xb957,0xb952),
+   new Family(false,false,new[]{5,19,22,30,36,37,38,56,58,59,82,91,98},0xb059,0xb05f),
+   new Family(false,false,new[]{10,88},0xb157,0xb15d),
+   new Family(false,false,new[]{39,97},0xaef2,0xaefd),
+   new Family(false,false,new[]{2,86},0xafba,0xafc0),
+   new Family(false,false,new[]{3,75},0xafaf,0xafb5)
+  };
+  static readonly Dictionary<int,byte[]> Signatures=new Dictionary<int,string>{{0xb73f,"a7 10 05 17 01 a7 00 05"},{0xb74e,"a7 10 05 03 01 a7 00 94"},{0xb744,"a7 00 05 12 01 a7 16 05"},{0xb753,"a7 00 94 ff 7a d9 01 3d"},{0xb8ae,"3d 43 3e c4 3d 33 b4 11"},{0xb8a9,"94 ff 7a d9 01 3d 43 3e"},{0xb957,"3d 43 3e c4 3d 33 b4 11"},{0xb952,"94 ff 7a d9 01 3d 43 3e"},{0xb059,"3d 43 3e c4 3d 33 b4 11"},{0xb05f,"b4 11 c0 24 9e f0 98 00"},{0xb157,"3d 43 3e c4 3d 33 a7 3e"},{0xb15d,"a7 3e b4 11 9e 24 c0 f0"},{0xaef2,"2c bc 0b f9 01 3d 43 3e"},{0xaefd,"2c bc 0b ee 01 3d a0 8e"},{0xafba,"3d 43 3e c4 3d 33 a7 10"},{0xafc0,"a7 10 05 0e 01 3d 43 3e"},{0xafaf,"3d 43 3e c4 3d 33 a7 16"},{0xafb5,"a7 16 05 19 01 3d 43 3e"}}.ToDictionary(p=>p.Key,p=>p.Value.Split(' ').Select(s=>Convert.ToByte(s,16)).ToArray());
+  static Family For(int id){return Families.FirstOrDefault(f=>f.Ids.Contains(id));}
+  public static bool CanRepeat(int id){return For(id)!=null;}
+  public static bool CanChangeDoorMode(int id){var f=For(id);return f!=null&&f.DoorMode;}
+  static string Key(int id,string field){var f=For(id);Bin.Require(f!=null&&(field=="repeat"||field=="doorMode"&&f.DoorMode),"This native action has no compatible editable callback for that behavior.");return "actions.line."+id+"."+field;}
+  public static bool Resolve(string key){if(key==null)return false;var p=key.Split('.');int id;if(p.Length!=4||p[0]!="actions"||p[1]!="line"||!int.TryParse(p[2],out id)||For(id)==null)return false;return (p[3]=="repeat"||p[3]=="doorMode"&&CanChangeDoorMode(id))&&key==Key(id,p[3]);}
+  static int Address(int id){var f=For(id);Bin.Require(f!=null,"This native action's repetition is fixed.");return (f.Use?UseTable:WalkTable)+id*2;}
+  static int Original(byte[] bytes,int id){Bin.Require(!RomLayout.SourceBuilt(bytes),"Custom linedef callbacks require the mapped retail engine.");var f=For(id);Bin.Require(f!=null,"This native action has fixed behavior.");foreach(int route in f.Routes)Bin.Require(NativeTeleportSettings.MatchesRoute(bytes,route,Signatures[route]),"Native linedef handler code differs from the verified engine.");int routeIndex=Array.IndexOf(f.Routes,Bin.U16(bytes,Address(id)));Bin.Require(routeIndex>=0,"This linedef action uses an unmapped custom handler.");return routeIndex;}
+  public static bool Repeatable(EngineSettings settings,byte[] bytes,int id){if(!CanRepeat(id))return id!=0&&(((NativeAction)id).ToString().Contains("Repeat")||id<EngineActions.Doors.Length&&EngineActions.Doors[id]==1);int original=Original(bytes,id),value;if(settings!=null&&settings.Values!=null&&settings.Values.TryGetValue(Key(id,"repeat"),out value)){Bin.Require(value==0||value==1,"Repetition must be on/off.");return value!=0;}return (original&1)!=0;}
+  public static NativeDoorUseBehavior DoorMode(EngineSettings settings,byte[] bytes,int id){Bin.Require(CanChangeDoorMode(id),"This action has no compatible door-mode variants.");int original=Original(bytes,id)/2,value;if(settings!=null&&settings.Values!=null&&settings.Values.TryGetValue(Key(id,"doorMode"),out value)){Bin.Require(value>=0&&value<=1,"Choose a supported native door behavior.");return (NativeDoorUseBehavior)value;}return (NativeDoorUseBehavior)original;}
+  public static void SetRepeat(EngineSettings settings,byte[] bytes,int id,bool value){bool original=Repeatable(new EngineSettings(),bytes,id);if(settings.Values==null)settings.Values=new Dictionary<string,int>();if(original==value)settings.Values.Remove(Key(id,"repeat"));else settings.Values[Key(id,"repeat")]=value?1:0;}
+  public static void SetDoorMode(EngineSettings settings,byte[] bytes,int id,NativeDoorUseBehavior value){Bin.Require(Enum.IsDefined(typeof(NativeDoorUseBehavior),value),"Choose a supported native door behavior.");var original=DoorMode(new EngineSettings(),bytes,id);if(settings.Values==null)settings.Values=new Dictionary<string,int>();if(original==value)settings.Values.Remove(Key(id,"doorMode"));else settings.Values[Key(id,"doorMode")]=(int)value;}
+  public static bool Customized(EngineSettings settings,byte[] bytes,int id){if(!CanRepeat(id))return false;bool retailRepeat=new[]{61,62,63,70,75,82,86,88,91,97,98}.Contains(id);return Repeatable(settings,bytes,id)!=retailRepeat||CanChangeDoorMode(id)&&DoorMode(settings,bytes,id)!=(new[]{29,63}.Contains(id)?NativeDoorUseBehavior.OpenWaitClose:NativeDoorUseBehavior.OpenAndStay);}
+  public static void Apply(Rom rom,byte[] target){var settings=rom.Project.Engine;if(settings==null||settings.Values==null||!settings.Values.Keys.Any(Resolve))return;var ids=settings.Values.Keys.Where(Resolve).Select(k=>int.Parse(k.Split('.')[2],CultureInfo.InvariantCulture)).Distinct().ToArray();foreach(int id in ids){Original(rom.Bytes,id);Original(target,id);int route=(Repeatable(settings,rom.Bytes,id)?1:0)+(CanChangeDoorMode(id)?(int)DoorMode(settings,rom.Bytes,id)*2:0),p=Address(id),value=For(id).Routes[route];for(int i=0;i<2;i++){byte next=(byte)(value>>(i*8));if(target[p+i]!=next)rom.Budget.EnginePatched++;target[p+i]=next;}}}
+ }
+ public sealed class NativeActionChoiceConverter:EnumConverter {
+  public NativeActionChoiceConverter():base(typeof(NativeAction)){}
+  public const string TextActionLabel="255 - Display text - W1 (walk once)";
+  public static string TextLabel(int type){switch(type){case 255:return TextActionLabel;case 254:return "254 - Display text - WR (walk repeat)";case 253:return "253 - Display text - S1 (use once)";case 252:return "252 - Display text - SR (use repeat)";default:throw new ArgumentException("Choose a text action.");}}
+  public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext context){return new StandardValuesCollection(Enum.GetValues(typeof(NativeAction)).Cast<NativeAction>().Concat(new[]{(NativeAction)255,(NativeAction)254,(NativeAction)253,(NativeAction)252}).ToArray());}
+  public override object ConvertTo(ITypeDescriptorContext context,CultureInfo culture,object value,Type type){if(type!=typeof(string)||value==null)return base.ConvertTo(context,culture,value,type);if(LineTextDocument.IsAction(Convert.ToInt32(value)))return TextLabel(Convert.ToInt32(value));string name=new FriendlyEnumConverter(typeof(NativeAction)).ConvertToString(value);var rom=Context.Rom;if(rom!=null&&!RomLayout.SourceBuilt(rom.Bytes))try{int id=Convert.ToInt32(value);if(NativeLineActions.Customized(rom.Project.Engine,rom.Bytes,id))name+=" [custom native behavior]";}catch(System.IO.InvalidDataException){name+=" [custom handler]";}return name;}
+  public override object ConvertFrom(ITypeDescriptorContext context,CultureInfo culture,object value){var text=value as string;if(text=="255 - Display text when crossed")return(NativeAction)255;foreach(int id in new[]{255,254,253,252})if(text==TextLabel(id)||text==id.ToString())return(NativeAction)id;if(text!=null){int bracket=text.IndexOf(" [",StringComparison.Ordinal);if(bracket>=0)value=text.Substring(0,bracket);}return new FriendlyEnumConverter(typeof(NativeAction)).ConvertFrom(context,culture,value);}
+ }
+}

@@ -1,0 +1,8 @@
+using System;using System.IO;using System.Linq;
+namespace DoomSNESed {
+ public static class TitleBehaviorTests {
+  static void Check(bool ok,string message){Bin.Require(ok,"Title behavior: "+message);}
+  public static void Run(string path,string output){Directory.CreateDirectory(output);var rom=new Rom(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data"));var props=new TitleProperties(rom.Project.Engine,rom.Bytes);Check(!props.Wait,"native default");props.Wait=true;byte[] expected=(byte[])rom.Bytes.Clone();expected[TitleBehavior.Branch]=0x80;WadConverter.Checksum(expected);byte[] built=rom.Compile();Check(built.SequenceEqual(expected),"exact output scope");Check(rom.Budget.EnginePatched==1&&rom.Budget.EngineAllocated==0,"meter");File.WriteAllBytes(Path.Combine(output,"title-hold.sfc"),built);rom.SavePatch(Path.Combine(output,"title-hold.dse"),built);rom.SaveProject(Path.Combine(output,"title-hold.sned"));var reopen=new Rom(path,rom.Resources);reopen.LoadProject(Path.Combine(output,"title-hold.sned"));Check(reopen.Compile().SequenceEqual(built),"SNED persistence");var s=new EngineSettings();Check(TitleBehavior.Get(s,built),"reimport");TitleBehavior.Set(s,built,false);Check(!TitleBehavior.Get(s,built),"restore timeout");rom.Project.Engine.Values[TitleBehavior.Key]=2;bool rejected=false;try{rom.Compile();}catch(InvalidDataException){rejected=true;}Check(rejected,"invalid serialized bool");File.WriteAllText(Path.Combine(output,"title-results.txt"),"PASS: native timeout default; one-byte hold edit; checksum/meter; SNED; reimport/restore; invalid values refused.\r\n");
+  }
+ }
+}

@@ -52,6 +52,51 @@ API int DoomAudioRead(void *session,int frames,int16_t *pcm,int *levels,int capa
         }}dsp_getSamples(a->dsp,pcm+i*2,1);
     }s->frames+=frames;return frames;
 }
+/* Signed, per-voice dry stereo contributions for the oscilloscope. Observation
+ * only: this does not mute channels or alter the emulated DSP/mixed output.
+ * Layout: [frame][voice 0..7][left,right]. Echo remains in the mixed PCM only. */
+API int DoomAudioReadVoices(void *session,int frames,int16_t *pcm,int *levels,int capacity,
+    int16_t *voices,int voice_capacity){
+    PreviewSession *s=session;if(!s||!pcm||!voices||frames<1||frames>32000||voice_capacity<frames*16)return -1;Apu *a=s->apu;
+    if(levels&&capacity>0)memset(levels,0,capacity*sizeof(*levels));
+    for(int i=0;i<frames;i++){
+        advance(a,32);
+        for(int c=0;c<8;c++){
+            int sample=a->dsp->channel[c].sampleOut,l=a->dsp->channel[c].volumeL,r=a->dsp->channel[c].volumeR;
+            int left=((sample*l)>>6)*a->dsp->masterVolumeL>>7;
+            int right=((sample*r)>>6)*a->dsp->masterVolumeR>>7;
+            voices[i*16+c*2]=(int16_t)(left < -32768 ? -32768 : left > 32767 ? 32767 : left);
+            voices[i*16+c*2+1]=(int16_t)(right < -32768 ? -32768 : right > 32767 ? 32767 : right);
+            if(levels){unsigned bucket=(i/640)*8;if(bucket+8<=(unsigned)capacity){
+                int v=sample;if(v<0)v=-v;if(l<0)l=-l;if(r<0)r=-r;v=v*(l>r?l:r)/128;
+                if(v>levels[bucket+c])levels[bucket+c]=v;
+            }}
+        }
+        dsp_getSamples(a->dsp,pcm+i*2,1);
+    }s->frames+=frames;return frames;
+}
+/* Export-only observation of native F0 ends, F9 restarts and top-level
+ * unbounded F6 pattern returns. Inspect
+ * instruction boundaries, not encoded bytes (sample/operand bytes can equal
+ * F0/F9). The normal player/read APIs and emulated driver remain unchanged.
+ * Events: absolute output frame, native track index, command, pattern parameter pointer (F6 only). */
+API int DoomAudioReadSong(void *session,int frames,int16_t *pcm,int *events,int capacity,int *count){
+    PreviewSession *s=session;if(!s||!pcm||!events||!count||frames<1||frames>32000||capacity<1)return -1;
+    Apu *a=s->apu;unsigned end=a->ram[0x1c57]|a->ram[0x1c58]<<8;
+    unsigned loop=a->ram[0x1c69]|a->ram[0x1c6a]<<8;int used=0,overflow=0;
+    if(end<0x700||end>=0x1ee0||loop<0x700||loop>=0x1ee0)return -2;
+    for(int i=0;i<frames;i++){
+        for(int cycle=0;cycle<32;cycle++){
+            unsigned track=a->ram[0x89],block=a->ram[0]|a->ram[1]<<8;
+            int pattern_loop=a->spc->pc==0x1b46&&track<20&&a->ram[0x24e + track]==4&&a->ram[(block+4)&65535]==0;
+            if(a->cpuCyclesLeft==0&&(a->spc->pc==end||a->spc->pc==loop||pattern_loop)){
+                if(used<capacity){int *event=events+used++*4;event[0]=(int)(s->frames+i);event[1]=track;event[2]=pattern_loop?0xf6:a->spc->pc==loop?0xf9:0xf0;event[3]=pattern_loop?block:0;}else overflow=1;
+            }
+            apu_cycle(a);
+        }
+        dsp_getSamples(a->dsp,pcm+i*2,1);
+    }s->frames+=frames;*count=overflow?-1:used;return frames;
+}
 API int DoomAudioCommand(void *session,int cmd,int parameter){
     PreviewSession *s=session;if(!s||cmd<0||cmd>76||parameter<0||parameter>65535)return 0;
     s->serial=(s->serial+1)&127;if(!s->serial)s->serial=1;

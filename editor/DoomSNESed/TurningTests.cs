@@ -1,0 +1,8 @@
+using System;using System.IO;using System.Linq;
+namespace DoomSNESed {
+ public static class TurningTests {
+  static void Check(bool ok,string message){Bin.Require(ok,"Turning: "+message);}
+  public static void Run(string path,string output){Directory.CreateDirectory(output);var rom=new Rom(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data"));var props=new TurningProperties(rom.Project.Engine,rom.Bytes);Check(props.Speed==100,"default");props.Speed=300;byte[] expected=(byte[])rom.Bytes.Clone();int[] values={-3072,-960,3072,960,3840,-3840};for(int i=0;i<6;i++)Bin.W16(expected,ControlTurning.Addresses[i],values[i]&65535);int changed=expected.Where((v,i)=>v!=rom.Bytes[i]).Count();WadConverter.Checksum(expected);byte[] built=rom.Compile();Check(built.SequenceEqual(expected),"exact byte scope");Check(rom.Budget.EnginePatched==changed&&rom.Budget.EngineAllocated==0,"meter");File.WriteAllBytes(Path.Combine(output,"turning.sfc"),built);rom.SavePatch(Path.Combine(output,"turning.dse"),built);rom.SaveProject(Path.Combine(output,"turning.sned"));var reopened=new Rom(path,rom.Resources);reopened.LoadProject(Path.Combine(output,"turning.sned"));Check(reopened.Compile().SequenceEqual(built),"SNED persistence");props.Speed=25;File.WriteAllBytes(Path.Combine(output,"turning-slow.sfc"),rom.Compile());rom.Project.Engine.Values[ControlTurning.Key]=301;bool rejected=false;try{rom.Compile();}catch(InvalidDataException){rejected=true;}Check(rejected,"invalid serialized value");File.WriteAllText(Path.Combine(output,"turning-results.txt"),"PASS: paired native turn acceleration/limits; exact output; meter; SNED; slow/fast fixtures; invalid-value rejection.\r\n");
+  }
+ }
+}

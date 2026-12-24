@@ -1,0 +1,12 @@
+using System;using System.IO;using System.Linq;
+namespace DoomSNESed {
+ public static class ProjectileTests {
+  static void Check(bool value,string message){Bin.Require(value,"Projectiles: "+message);}
+  public static void Run(string path,string output){Directory.CreateDirectory(output);var rom=new Rom(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data"));foreach(WeaponProjectile projectile in Enum.GetValues(typeof(WeaponProjectile)))ProjectileEngine.Verify(rom.Bytes,projectile);int cases=0;
+   foreach(int w in new[]{5,6,7})foreach(WeaponProjectile projectile in Enum.GetValues(typeof(WeaponProjectile))){var props=new ProjectileWeaponProperties(rom.Project.Engine,rom.Bytes,WeaponEngine.Weapons[w]);props.Projectile=projectile;props.Sound=(WeaponEffect)25;Check(props.Projectile==projectile&&(int)props.Sound==25,"weapon properties");byte[] b=rom.Compile();Check(Bin.U16(b,WeaponProjectiles.Operands[w-5])==(int)projectile,"launch operand");Check(b[WeaponSounds.Addresses[w][0]]==25,"launch firing sound");cases++;}
+   byte[] expected=(byte[])rom.Bytes.Clone();for(int w=5;w<8;w++){Bin.W16(expected,WeaponProjectiles.Operands[w-5],(int)WeaponProjectile.Plasma);expected[WeaponSounds.Addresses[w][0]]=25;WeaponProjectiles.Set(rom.Project.Engine,rom.Bytes,w,(int)WeaponProjectile.Plasma);}
+   foreach(WeaponProjectile projectile in Enum.GetValues(typeof(WeaponProjectile))){var props=new ProjectileProperties(rom.Project.Engine,rom.Bytes,projectile);props.Damage=22;props.Rolls=DamageRolls.Eight;Bin.W16(expected,0x1f0000+(int)projectile+13,(22<<8)|7);}
+   WadConverter.Checksum(expected);byte[] built=rom.Compile();Check(built.SequenceEqual(expected),"exact native byte scope");File.WriteAllBytes(Path.Combine(output,"projectiles.sfc"),built);rom.SavePatch(Path.Combine(output,"projectiles.dse"),built);rom.SaveProject(Path.Combine(output,"projectiles.sned"));var reopen=new Rom(path,rom.Resources);reopen.LoadProject(Path.Combine(output,"projectiles.sned"));Check(reopen.Compile().SequenceEqual(built),"SNED persistence");rom.Project.Engine.Values[WeaponProjectiles.Key(5)]=0xdb27;bool rejected=false;try{rom.Compile();}catch(InvalidDataException){rejected=true;}Check(rejected,"invalid projectile accepted");File.WriteAllText(Path.Combine(output,"projectile-results.txt"),"PASS: "+cases+" weapon/projectile combinations; all projectile firing sounds; six shared damage definitions; exact export scope; SNED persistence; invalid pointer rejection.\r\n");
+  }
+ }
+}

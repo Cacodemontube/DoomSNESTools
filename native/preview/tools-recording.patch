@@ -1,0 +1,166 @@
+--- a/snesrecomp/runner/src/desktop/host_main.c
++++ b/snesrecomp/runner/src/desktop/host_main.c
+@@ -54,6 +54,9 @@
+ #include "types.h"
+ #include "common_rtl.h"
+ #include "cpu_state.h"
++#ifdef DOOM_TOOLS_PREVIEW
++#include "tools_demo_capture.h"
++#endif
+ #include "cpu_trace.h"
+ #include "common_cpu_infra.h"
+ #include "snes/tier2_capture.h"
+@@ -3051,6 +3054,9 @@
+   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+ #endif
+   atexit(post_mortem_atexit);
++#ifdef DOOM_TOOLS_PREVIEW
++  ToolsDemoCaptureInit();
++#endif
+   /* MinGW's unbuffered formatted output can issue a write for each character.
+    * An inherited Windows write-through log handle then turns a single line
+    * into seconds of synchronous disk I/O. Batch the formatting; breadcrumbs
+--- /dev/null
++++ b/snesrecomp/runner/src/desktop/tools_demo_record.h
+@@ -0,0 +1,57 @@
++/* Host-owned DoomFX controller recording. No guest memory is modified.
++ * One call per native ConvertJOY entry, never per presentation frame.
++ * Format follows rlplayer.a RECORDDEMO: LE16 poll count, LE16 JOY word.
++ */
++#ifndef DOOM_TOOLS_DEMO_RECORD_H
++#define DOOM_TOOLS_DEMO_RECORD_H
++#include <stdint.h>
++#include <string.h>
++
++enum { TOOLS_DEMO_BYTES = 4096 };
++typedef struct ToolsDemoRecorder {
++    uint8_t bytes[TOOLS_DEMO_BYTES];
++    unsigned size;
++    uint64_t polls;
++    uint16_t map;
++    int started, stopped;
++    const char *reason;
++} ToolsDemoRecorder;
++
++static uint16_t tools_demo_word(const uint8_t *p) {
++    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
++}
++static void tools_demo_put(uint8_t *p, uint16_t value) {
++    p[0] = (uint8_t)value; p[1] = (uint8_t)(value >> 8);
++}
++static void tools_demo_stop(ToolsDemoRecorder *r, const char *reason) {
++    if (!r->stopped) { r->stopped = 1; r->reason = reason; }
++}
++static void tools_demo_poll(ToolsDemoRecorder *r, uint16_t buttons,
++                            uint16_t device, uint16_t map, uint16_t health,
++                            uint16_t exit_level) {
++    if (r->stopped) return;
++    if (device & 255) { tools_demo_stop(r, "mouse input is not a controller recording"); return; }
++    if (map >= 22) { tools_demo_stop(r, "unsupported campaign map"); return; }
++    if (r->started && map != r->map) { tools_demo_stop(r, "map changed"); return; }
++    if (buttons & 0x3000) { tools_demo_stop(r, "Start or Select pressed"); return; }
++    if (exit_level) { tools_demo_stop(r, "level ended"); return; }
++    if (r->started && (!health || (health & 0x8000))) {
++        tools_demo_stop(r, "player died"); return;
++    }
++    buttons &= 0xfff0;
++    if (!r->started) { r->started = 1; r->map = map; }
++    if (r->size) {
++        uint8_t *last = r->bytes + r->size - 4;
++        uint16_t count = tools_demo_word(last);
++        if (tools_demo_word(last + 2) == buttons && count < 65535) {
++            tools_demo_put(last, (uint16_t)(count + 1)); r->polls++; return;
++        }
++    }
++    if (r->size == TOOLS_DEMO_BYTES) {
++        tools_demo_stop(r, "4096-byte recording limit reached"); return;
++    }
++    tools_demo_put(r->bytes + r->size, 1);
++    tools_demo_put(r->bytes + r->size + 2, buttons);
++    r->size += 4; r->polls++;
++}
++#endif
+--- /dev/null
++++ b/snesrecomp/runner/src/desktop/tools_demo_capture.h
+@@ -0,0 +1,81 @@
++/* Included only by the tools-only desktop host. Existing interpreter hooks
++ * capture native input polls without altering guest CPU/RAM or game timing. */
++#ifndef DOOM_TOOLS_DEMO_CAPTURE_H
++#define DOOM_TOOLS_DEMO_CAPTURE_H
++#include "tools_demo_record.h"
++#include "snes/interp_bridge.h"
++
++static ToolsDemoRecorder tools_demo_recording;
++static char tools_demo_output[4096];
++
++static void ToolsDemoCaptureHook(CpuState *cpu, uint32_t pc) {
++    ToolsDemoRecorder *r = &tools_demo_recording;
++    const uint8_t *ram = cpu->ram;
++    if (r->stopped) return;
++    if (pc == 0x7e203c) {
++        if (r->started) tools_demo_stop(r, "game restarted");
++        return;
++    }
++    if (pc == 0x7e210b) {
++        if (r->started && tools_demo_word(ram+0x716)) tools_demo_stop(r, "level ended");
++        return;
++    }
++    if (pc != 0x7e291a) return;
++    /* After the native LDA/AND prefix. Owned demo playback jumps here after
++     * installing its JOY word too, allowing an independent replay audit. */
++    static const uint8_t continuation[] = {0xd0};
++    if (memcmp(ram+0x291a,continuation,sizeof continuation)) {
++        tools_demo_stop(r, "unsupported controller converter");
++        return;
++    }
++    if (tools_demo_word(ram+0x7f08)==0xd39a && tools_demo_word(ram+0x7f06)>=2) {
++        tools_demo_stop(r,"native playback finished"); return;
++    }
++    tools_demo_poll(r,tools_demo_word(ram+0x6b1),tools_demo_word(ram+0x6b3),
++                    tools_demo_word(ram+0x6d1),tools_demo_word(ram+0x700),
++                    tools_demo_word(ram+0x716));
++}
++
++static void ToolsDemoCaptureFinish(void) {
++    if (!tools_demo_output[0]) return;
++    ToolsDemoRecorder *r = &tools_demo_recording;
++    if (!r->stopped) tools_demo_stop(r, "preview closed");
++    char temporary[4200], report[4200];
++    snprintf(temporary,sizeof temporary,"%s.partial",tools_demo_output);
++    snprintf(report,sizeof report,"%s.txt",tools_demo_output);
++    if (r->size) {
++        FILE *f = fopen(temporary,"wb");
++        int okay = 0;
++        if (f) { okay = fwrite(r->bytes,1,r->size,f)==r->size; if (fclose(f)) okay=0; }
++        if (!okay || rename(temporary,tools_demo_output)) {
++            fprintf(stderr,"[tools-demo] could not save recording\n");
++            remove(temporary); return;
++        }
++    }
++    FILE *f = fopen(report,"wb");
++    if (f) {
++        fprintf(f,"DoomFX native controller recording\nMap=%u\nPolls=%llu\nBytes=%u\nStop=%s\n",
++                (unsigned)r->map,(unsigned long long)r->polls,r->size,r->reason);
++        fclose(f);
++    }
++    fprintf(stderr,"[tools-demo] %u bytes, %llu native polls: %s\n",r->size,
++            (unsigned long long)r->polls,r->reason);
++}
++
++static void ToolsDemoCaptureInit(void) {
++    const char *path = getenv("DOOM_TOOLS_RECORD_DEMO");
++    if (!path || !path[0]) return;
++    if (strlen(path) >= sizeof tools_demo_output) {
++        fprintf(stderr,"[tools-demo] recording path is too long\n"); return;
++    }
++    FILE *existing = fopen(path,"rb");
++    if (existing) { fclose(existing); fprintf(stderr,"[tools-demo] refusing to replace existing recording\n"); return; }
++    snprintf(tools_demo_output,sizeof tools_demo_output,"%s",path);
++    if (!interp_bridge_add_pre_opcode_hook(0x7e291a,ToolsDemoCaptureHook) ||
++        !interp_bridge_add_pre_opcode_hook(0x7e210b,ToolsDemoCaptureHook) ||
++        !interp_bridge_add_pre_opcode_hook(0x7e203c,ToolsDemoCaptureHook)) {
++        tools_demo_stop(&tools_demo_recording,"input hook capacity exceeded");
++    }
++    atexit(ToolsDemoCaptureFinish);
++}
++#endif

@@ -1,0 +1,11 @@
+using System;using System.IO;using System.Linq;
+namespace DoomSNESed {
+ public static class WeaponSoundTests {
+  static void Check(bool ok,string message){Bin.Require(ok,"Weapon sounds: "+message);}
+  public static void Run(string path,string output){Directory.CreateDirectory(output);var rom=new Rom(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data"));byte[] expected=(byte[])rom.Bytes.Clone();for(int i=0;i<5;i++){var props=new WeaponDamageProperties(rom.Project.Engine,rom.Bytes,WeaponEngine.Weapons[i]);props.Sound=(WeaponEffect)49;Check((int)props.Sound==49,"property value");foreach(int p in WeaponSounds.Addresses[i])expected[p]=49;}
+   int changed=expected.Where((v,i)=>v!=rom.Bytes[i]).Count();WadConverter.Checksum(expected);byte[] built=rom.Compile();Check(built.SequenceEqual(expected),"export scope or secondary firing callbacks");Check(rom.Budget.EnginePatched==changed&&rom.Budget.EngineAllocated==0,"storage meter");File.WriteAllBytes(Path.Combine(output,"weapon-sounds.sfc"),built);rom.SavePatch(Path.Combine(output,"weapon-sounds.dse"),built);rom.SaveProject(Path.Combine(output,"weapon-sounds.sned"));var reopen=new Rom(path,rom.Resources);reopen.LoadProject(Path.Combine(output,"weapon-sounds.sned"));Check(reopen.Compile().SequenceEqual(built),"SNED persistence");
+   foreach(int effect in new[]{0,106}){var s=new EngineSettings();WeaponSounds.Set(s,rom.Bytes,0,effect);Check(WeaponSounds.Get(s,rom.Bytes,0)==effect,"valid effect bounds");}bool rejected=false;try{WeaponSounds.Set(new EngineSettings(),rom.Bytes,0,107);}catch(InvalidDataException){rejected=true;}Check(rejected,"invalid effect allowed");byte[] wave=WeaponSounds.Preview(rom,25,rom.Project.Audio);Check(wave.Length>32000&&wave[0]=='R'&&wave[8]=='W',"finite sound preview");File.WriteAllBytes(Path.Combine(output,"pistol-preview.wav"),wave);
+   var mixed=(byte[])rom.Bytes.Clone();mixed[0x755]=49;var settings=new EngineSettings();WeaponSounds.Set(settings,mixed,4,25);Check(settings.Values.ContainsKey(WeaponSounds.Key(4)),"secondary callback normalization lost");File.WriteAllText(Path.Combine(output,"weapon-sound-results.txt"),"PASS: all melee/hitscan firing callbacks, secondary chainsaw/chaingun callbacks, finite PCM preview, exact export scope, meter, persistence and effect bounds.\r\n");
+  }
+ }
+}

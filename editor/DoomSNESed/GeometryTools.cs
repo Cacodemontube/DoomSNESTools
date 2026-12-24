@@ -6,8 +6,38 @@ using CodeImp.DoomBuilder.Geometry;
 
 namespace DoomSNESed {
     public static class GeometryTools {
-        public static Face Front(Map m,Wall w) {return m.Faces.FirstOrDefault(f=>f.Offset==w.Face);}
-        public static Face Back(Map m,Wall w) {return w.BackFace<0?null:m.Faces.FirstOrDefault(f=>f.Offset==w.BackFace);}
+        // Independent, strongly typed snapshots for speculative layout
+        // passes, level hand-offs and actor-free scene previews.
+        internal static Map CopyMap(Map map,bool includeThings=true){
+            return new Map{
+                Slot=map.Slot,Name=map.Name,SourceMarker=map.SourceMarker,NewRoom=map.NewRoom,
+                SpareDataSlot=map.SpareDataSlot,ExtraGeometrySlot=map.ExtraGeometrySlot,ExpandedGroups=map.ExpandedGroups,ExtendedProjection=map.ExtendedProjection,
+                EditGeometry=map.EditGeometry,OptimizeReject=map.OptimizeReject,PreferBalancedBsp=map.PreferBalancedBsp,
+                PreferStorageBsp=map.PreferStorageBsp,PreferCornerBsp=map.PreferCornerBsp,CompactGrid=map.CompactGrid,GroupSight=map.GroupSight,
+                RoomWidth=map.RoomWidth,RoomHeight=map.RoomHeight,RoomTexture=map.RoomTexture,
+                Vertices=map.Vertices.Select(v=>new Point(v.X,v.Y)).ToList(),
+                Walls=map.Walls.Select(w=>new Wall{Start=w.Start,End=w.End,Flags=w.Flags,
+                    SourceFloorAction=w.SourceFloorAction,Angle=w.Angle,Face=w.Face,Type=w.Type,Tag=w.Tag,BackFace=w.BackFace,
+                    OffsetX=w.OffsetX,OffsetY=w.OffsetY,TextTrigger=w.TextTrigger,TextActivation=w.TextActivation}).ToList(),
+                Sectors=map.Sectors.Select(s=>new Sector{Type=s.Type,Darkness=s.Darkness,
+                    NeighborDarkness=s.NeighborDarkness,Floor=s.Floor,Ceiling=s.Ceiling,
+                    FloorTexture=s.FloorTexture,CeilingTexture=s.CeilingTexture,Tag=s.Tag,Motion=s.Motion}).ToList(),
+                Things=includeThings?map.Things.Select(t=>new Thing{Type=t.Type,X=t.X,Y=t.Y,
+                    Angle=t.Angle,Flags=t.Flags}).ToList():new List<Thing>(),
+                Faces=map.Faces.Select(f=>new Face{Offset=f.Offset,Near=f.Near,Far=f.Far,
+                    Upper=f.Upper,Lower=f.Lower,Solid=f.Solid}).ToList()
+            };
+        }
+        // Editor-created faces use four-byte keys. Imported retail faces may be
+        // packed at mixed offsets, so use the index only when the key agrees.
+        internal static Face ByOffset(Map m,int offset) {
+            if(offset<0)return null;
+            int index=offset/4;
+            if(index<m.Faces.Count&&m.Faces[index].Offset==offset)return m.Faces[index];
+            return m.Faces.FirstOrDefault(f=>f.Offset==offset);
+        }
+        public static Face Front(Map m,Wall w) {return ByOffset(m,w.Face);}
+        public static Face Back(Map m,Wall w) {return ByOffset(m,w.BackFace);}
         public static int Near(Map m,Wall w) {Face f=Front(m,w);return f==null?-1:f.Near;}
         public static int Far(Map m,Wall w) {Face f=Front(m,w);return f==null?-1:f.Far;}
         public static long Cross(Point a,Point b,Point p) {return(long)(b.X-a.X)*(p.Y-a.Y)-(long)(b.Y-a.Y)*(p.X-a.X);}
@@ -27,7 +57,10 @@ namespace DoomSNESed {
         }
         public static int SectorAt(Map m,Point point) {
             // Odd/even ray test works for concave contours and sector islands.
-            bool[] inside=new bool[m.Sectors.Count];var faces=m.Faces.ToDictionary(f=>f.Offset);
+            return SectorAt(m,point,m.Faces.ToDictionary(f=>f.Offset));
+        }
+        internal static int SectorAt(Map m,Point point,Dictionary<int,Face> faces) {
+            bool[] inside=new bool[m.Sectors.Count];
             foreach(Wall w in m.Walls){Face f;if(!faces.TryGetValue(w.Face,out f)||f.Near==f.Far)continue;Point a=m.Vertices[w.Start],b=m.Vertices[w.End];
                 if(OnSegment(a,b,point))return f.Near;
                 if((a.Y>point.Y)!=(b.Y>point.Y)&&point.X<(double)(b.X-a.X)*(point.Y-a.Y)/(b.Y-a.Y)+a.X){if(f.Near>=0&&f.Near<inside.Length)inside[f.Near]=!inside[f.Near];if(f.Far>=0&&f.Far<inside.Length)inside[f.Far]=!inside[f.Far];}
@@ -92,7 +125,7 @@ namespace DoomSNESed {
         public static void Reverse(Map m,Wall w) {int v=w.Start;w.Start=w.End;w.End=v;int face=w.Face;w.Face=w.BackFace;w.BackFace=face;}
         public static void Preset(Map m,int sector,SectorMotion motion) {
             Sector s=m.Sectors[sector];SectorMotion previous=s.Motion;
-            if(previous!=SectorMotion.None&&previous!=motion){foreach(int index in Boundary(m,sector)){Wall line=m.Walls[index];int oldAction=previous==SectorMotion.Lift?62:previous==SectorMotion.MovingFloor?18:previous==SectorMotion.Stairs?7:73;if((previous==SectorMotion.Door&&EngineActions.Doors[line.Type]==1&&Far(m,line)==sector)||(previous!=SectorMotion.Door&&line.Tag==s.Tag&&line.Type==oldAction)){line.Type=0;line.Tag=0;}}
+            if(previous!=SectorMotion.None&&previous!=motion){foreach(int index in Boundary(m,sector)){Wall line=m.Walls[index];int oldAction=previous==SectorMotion.Lift?62:previous==SectorMotion.MovingFloor?18:previous==SectorMotion.Stairs?7:73;if((previous==SectorMotion.Door&&EngineActions.Doors[EngineActions.Index(line)]==1&&Far(m,line)==sector)||(previous!=SectorMotion.Door&&line.Tag==s.Tag&&line.Type==oldAction)){line.Type=0;line.Tag=0;}}
                 if(previous==SectorMotion.Door)s.Ceiling=Math.Max(s.Floor+128,Neighbors(m,sector).Select(n=>m.Sectors[n].Ceiling).DefaultIfEmpty(s.Floor+128).Min());}
             s.Motion=motion;
             if(motion==SectorMotion.Door) {s.Ceiling=s.Floor;foreach(int index in Boundary(m,sector)) {Wall w=m.Walls[index];if(Far(m,w)<0)continue;if(Near(m,w)==sector)Reverse(m,w);w.Type=1;w.Tag=0;} }
@@ -111,18 +144,34 @@ namespace DoomSNESed {
                 Bin.Require(w.Start>=0&&w.End>=0&&w.Start<m.Vertices.Count&&w.End<m.Vertices.Count&&w.Start!=w.End,"A linedef has an invalid vertex.");Face f=Front(m,w),back=Back(m,w);
                 Bin.Require(f!=null && f.Near>=0 && f.Near<m.Sectors.Count,"Every linedef needs a front sector.");
                 Bin.Require(f.Far<0 || (back!=null && back.Near==f.Far && back.Far==f.Near && f.Far<m.Sectors.Count),"Two-sided line has inconsistent sector links.");
-                Bin.Require(w.Type>=0&&w.Type<110&&w.Tag>=0&&w.Tag<=255,"Line actions and tags exceed native SNES limits.");
+                Bin.Require(w.Tag>=0&&w.Tag<=255,"Line tags exceed native SNES limits.");
+                if(LineTextDocument.IsAction(w.Type)){Bin.Require(w.TextTrigger!=null,"A text trigger requires explicitly authored text.");continue;}
+                Bin.Require(w.Type>=0&&w.Type<110,"Line actions exceed native SNES limits.");
                 if(EngineActions.Doors[w.Type]==1)Bin.Require(f.Far>=0,"Manual door action requires a two-sided line into a door sector.");
-                if(EngineActions.Doors[w.Type]==2||EngineActions.Floors[w.Type]!="0"||EngineActions.Lifts[w.Type]!="0"||EngineActions.Ceilings[w.Type]!="0"||w.Type==7||w.Type==8||w.Type==39||w.Type==97)
+                if(EngineActions.NeedsSectorTag(w.Type))
                     Bin.Require(w.Tag>0&&m.Sectors.Any(s=>s.Tag==w.Tag),"Line action "+w.Type+" needs a nonzero tag matching a target sector.");
             }
             foreach(Point p in m.Vertices)Bin.Require(Math.Abs(p.X)<=8192&&Math.Abs(p.Y)<=8192,"Keep geometry within -8192..8192 units.");
-            for(int s=0;s<m.Sectors.Count;s++) {
-                var counts=new Dictionary<int,int>();foreach(Wall w in m.Walls) {int sign=(Near(m,w)==s?1:0)-(Far(m,w)==s?1:0);if(sign==0)continue;if(!counts.ContainsKey(w.Start))counts[w.Start]=0;if(!counts.ContainsKey(w.End))counts[w.End]=0;counts[w.Start]+=sign;counts[w.End]-=sign;}
-                Bin.Require(counts.Count>=3 && counts.Values.All(v=>v==0),"Sector "+s+" has an open boundary. Finish or repair its outline.");
+            // Accumulate each edge once. A sector may contain islands and
+            // holes. It must still have equal incoming and outgoing edges.
+            var bounds=Enumerable.Range(0,m.Sectors.Count).Select(i=>new Dictionary<int,int>()).ToArray();
+            Action<int,int,int> edge=(sector,start,end)=>{
+                var count=bounds[sector];
+                int n;
+                count.TryGetValue(start,out n);count[start]=n+1;
+                count.TryGetValue(end,out n);count[end]=n-1;
+            };
+            foreach(var wall in m.Walls){
+                var face=Front(m,wall);
+                if(face.Near==face.Far)continue;
+                edge(face.Near,wall.Start,wall.End);
+                if(face.Far>=0)edge(face.Far,wall.End,wall.Start);
             }
+            for(int s=0;s<bounds.Length;s++)
+                Bin.Require(bounds[s].Count>=3&&bounds[s].Values.All(n=>n==0),"Sector "+s+" has an open boundary. Finish or repair its outline.");
             for(int i=0;i<m.Walls.Count;i++)for(int j=i+1;j<m.Walls.Count;j++) {Wall a=m.Walls[i],b=m.Walls[j];Bin.Require(!StrictCross(m.Vertices[a.Start],m.Vertices[a.End],m.Vertices[b.Start],m.Vertices[b.End]),"Linedefs cross without a shared vertex.");}
-            foreach(Thing t in m.Things.Where(t=>(t.Flags&16)==0)) {int sector=SectorAt(m,new Point(t.X,t.Y));Bin.Require(sector>=0,"Object "+t.Type+" is outside the drawn sectors.");if(t.Type==0)Bin.Require(m.Sectors[sector].Ceiling-m.Sectors[sector].Floor>=56,"The player start needs 56 units of clearance.");}
+            var lookup=m.Faces.ToDictionary(f=>f.Offset);
+            foreach(Thing t in m.Things.Where(t=>(t.Flags&16)==0)) {int sector=SectorAt(m,new Point(t.X,t.Y),lookup);Bin.Require(sector>=0,"Object "+t.Type+" is outside the drawn sectors.");if(t.Type==0)Bin.Require(m.Sectors[sector].Ceiling-m.Sectors[sector].Floor>=56,"The player start needs 56 units of clearance.");}
         }
         public static void ValidateDraft(Map m) {
             Bin.Require(m.Vertices!=null&&m.Walls!=null&&m.Faces!=null&&m.Sectors!=null&&m.Things!=null,"Project has missing geometry arrays.");
@@ -131,3 +180,4 @@ namespace DoomSNESed {
         }
     }
 }
+

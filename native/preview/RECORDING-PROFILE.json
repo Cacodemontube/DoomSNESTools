@@ -1,0 +1,15 @@
+{
+  "status": "Verified, installed in build and bundled in dist",
+  "configuration": "Existing compact tools-only profile",
+  "binaryBytes": 6165504,
+  "binarySha256": "3309A5BCA7C189E2F827835399C3EA422CF2F5C29BEE79379E6BBB4F9B5D4A60",
+  "headers": {
+    "tools_demo_record.h": "A19BA7D59BC6F571CC1CC651475CA40378C717AB14803FCE58205D3908C16B61",
+    "tools_demo_capture.h": "E4BF68FCD13A8C6A5FEE1611A76962149C51D9C9085D9F3F9516843D888D629E"
+  },
+  "hostSha256": "F54A10C3CAE594ED6D231CBD723721EBC6CEA21CA1A0E8D5233CE5BE73B7EE80",
+  "patch": "tools-recording.patch",
+  "verification": "build-evidence/reality-next/demo-capture-runtime-verified.json",
+  "directLaunchGuard": "PASS return code2 for ordinary direct launch",
+  "delivery": "C:\\Projects\\DoomSNESTools\\dist\\DoomSNESTools-Windows-x64-Preview-20261216-121801.zip"
+}

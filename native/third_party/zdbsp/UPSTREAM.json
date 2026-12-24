@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/rheit/zdbsp",
+  "tag": "v1.19",
+  "commit": "9ca9db2893b33d70ca951806487fb95a5934d593",
+  "archiveSha256": "8dfae15c30b2b9e77e3b22795393bd5b613ca945f07f63373dee263b87757ad2",
+  "localChanges": ["2026-12-22: zdbsp.h uses portable math for Clang i686 and optionally uses portable endianness macros on little-endian macOS."],
+  "purpose": "Separate GPL node-builder executable for classic Doom PWAD export"
+}

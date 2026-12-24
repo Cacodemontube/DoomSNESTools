@@ -1,0 +1,12 @@
+using System;using System.Collections.Generic;using System.Linq;
+namespace DoomSNESed {
+ public static class ProjectileSpeed {
+  public static string Key(WeaponProjectile p){return "projectile."+(int)p+".speedHalf";}
+  public static bool Resolve(string key){return Enum.GetValues(typeof(WeaponProjectile)).Cast<WeaponProjectile>().Any(p=>key==Key(p));}
+  static int[] Original(byte[] b){Bin.Require(!RomLayout.SourceBuilt(b),"Projectile speed mappings for relocated engines are not verified.");foreach(WeaponProjectile p in Enum.GetValues(typeof(WeaponProjectile)))ProjectileEngine.Verify(b,p);byte[] birth={0xa3,34,0x23,0x5c,0xf0,8,0x80,0x33,0xe3,0xe3};foreach(int p in new[]{0xb10,0x1b14})Bin.Require(Bin.Matches(b,p,birth),"Unsupported native projectile velocity initializer.");if(Bin.Matches(b,ProjectileSpeedCode.PlayerHook,ProjectileSpeedCode.Native)&&Bin.Matches(b,ProjectileSpeedCode.EnemyHook,ProjectileSpeedCode.Native)&&Bin.Matches(b,ProjectileSpeedCode.MotionHook,ProjectileSpeedCode.MotionNative))return Enumerable.Repeat(8,6).ToArray();var blob=EngineStorage.Owned(b).FirstOrDefault(v=>v.Kind==EngineStorage.ProjectileSpeedKind&&v.Pointers.Length>0);Bin.Require(blob!=null,"Unsupported projectile speed bridge.");return ProjectileSpeedCode.Read(b,blob.InitialAddress+16);}
+  static int Index(WeaponProjectile p){Bin.Require(Enum.IsDefined(typeof(WeaponProjectile),p),"Unknown projectile.");return ((int)p-0xdb26)/27;}
+  public static int Get(EngineSettings s,byte[] b,WeaponProjectile p){ProjectileEngine.Verify(b,p);int baseline=Original(b)[Index(p)],value;return s.Values!=null&&s.Values.TryGetValue(Key(p),out value)?value:baseline;}
+  public static void Set(EngineSettings s,byte[] b,WeaponProjectile p,int half){Bin.Require(half>=2&&half<=32,"Projectile speed must be 25..400 percent in 12.5 percent steps.");ProjectileEngine.Verify(b,p);int baseline=Original(b)[Index(p)];if(s.Values==null)s.Values=new Dictionary<string,int>();if(half==baseline)s.Values.Remove(Key(p));else s.Values[Key(p)]=half;}
+  public static void Apply(Rom rom,byte[] target,List<Section> free){if(!rom.Project.Engine.Values.Keys.Any(Resolve))return;int[] speeds=Original(rom.Bytes);foreach(WeaponProjectile p in Enum.GetValues(typeof(WeaponProjectile))){int value;if(rom.Project.Engine.Values.TryGetValue(Key(p),out value))speeds[Index(p)]=value;}EngineStorage.Allocate(rom,target,free,ProjectileSpeedCode.Build(speeds),EngineStorage.ProjectileSpeedKind,31,ProjectileSpeedCode.PlayerHook+3,ProjectileSpeedCode.EnemyHook+3,ProjectileSpeedCode.MotionHook+3);}
+ }
+}

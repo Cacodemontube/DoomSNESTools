@@ -1,0 +1,10 @@
+using System;using System.IO;using System.Linq;using System.ComponentModel;
+namespace DoomSNESed {
+ public static class PickupTests {
+  static void Check(bool ok,string message){Bin.Require(ok,"Pickups: "+message);}
+  public static void Run(string path,string output){Directory.CreateDirectory(output);var rom=new Rom(path,Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data"));byte[] expected=(byte[])rom.Bytes.Clone();int count=0;foreach(var pickup in PickupEngine.Pickups){var props=new PickupProperties(rom.Project.Engine,rom.Bytes,pickup);var descriptors=TypeDescriptor.GetProperties(props);Check(descriptors.Count==pickup.Fields.Length,"property grid count");foreach(var field in pickup.Fields){int original=field.Read(rom.Bytes),value=original==11?12:11;descriptors[field.Key].SetValue(props,value);Check((int)descriptors[field.Key].GetValue(props)==value,"property value");int raw=field.Negative?256-value:value;for(int i=0;i<field.Width;i++)expected[field.Address+i]=(byte)(raw>>(i*8));count++;}}
+   int changed=expected.Where((v,i)=>v!=rom.Bytes[i]).Count();WadConverter.Checksum(expected);byte[] built=rom.Compile();Check(built.SequenceEqual(expected),"exact exported byte scope");Check(rom.Budget.EnginePatched==changed&&rom.Budget.EngineAllocated==0,"meter accounting");File.WriteAllBytes(Path.Combine(output,"pickups.sfc"),built);rom.SavePatch(Path.Combine(output,"pickups.dse"),built);rom.SaveProject(Path.Combine(output,"pickups.sned"));var reopened=new Rom(path,rom.Resources);reopened.LoadProject(Path.Combine(output,"pickups.sned"));Check(reopened.Compile().SequenceEqual(built),"SNED persistence");foreach(var f in PickupEngine.Pickups.SelectMany(p=>p.Fields)){bool rejected=false;try{PickupEngine.Set(new EngineSettings(),rom.Bytes,f,f.Maximum+1);}catch(InvalidDataException){rejected=true;}Check(rejected,"out-of-range value accepted");}
+   File.WriteAllText(Path.Combine(output,"pickup-results.txt"),"PASS: "+count+" native grants/limits; property-grid descriptors; exact byte scope; in-place meter; SNED persistence; bounds.\r\n");
+  }
+ }
+}

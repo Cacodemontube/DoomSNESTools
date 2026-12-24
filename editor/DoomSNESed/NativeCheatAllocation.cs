@@ -1,0 +1,38 @@
+using System;using System.Linq;using System.Text;using System.Collections.Generic;using System.ComponentModel;
+namespace DoomSNESed {
+ public sealed class NativeCheatAllocation {
+  public const int Kind=105,Prefix=32,Payload=Prefix+NativeCheatMenuCode.Size,Size=16+Payload;
+  public const string EnabledKey="cheats.pauseControls",TicksKey="cheats.powerupTicks";
+  static readonly byte[] Tag=Encoding.ASCII.GetBytes("DSTCHE01");
+  public int Address,Ticks;public bool Enabled;
+  public static bool Resolve(string key){return key==EnabledKey||key==TicksKey;}
+  public static byte[] Data(int address,bool enabled,int ticks){Bin.Require(address>=0x1f0000&&address+Size<=0x200000,"Pause cheat owner must fit native CPU bank5f.");var b=new byte[Payload];Buffer.BlockCopy(Tag,0,b,0,8);b[8]=(byte)(enabled?1:0);b[9]=1;Bin.W16(b,10,ticks);var code=NativeCheatMenuCode.Build(address+16+Prefix,enabled,ticks);Buffer.BlockCopy(code,0,b,Prefix,code.Length);return EngineStorage.Wrap(b,Kind,31);}
+  public static NativeCheatAllocation Read(byte[] rom,int address){Bin.Require(address>=0x1f0000&&address+Size<=Math.Min(rom.Length,0x200000),"Invalid pause cheat owner range.");bool enabled=rom[address+24]!=0;int ticks=Bin.U16(rom,address+26);Bin.Require(rom[address+24]<=1&&Bin.Matches(rom,address,Data(address,enabled,ticks))&&Bin.Matches(rom,NativeCheatMenuCode.Hook,NativeCheatMenuCode.Bridge(address+16+Prefix)),"Pause cheat ownership, hook or executable differs.");return new NativeCheatAllocation{Address=address,Enabled=enabled,Ticks=ticks};}
+  public static NativeCheatAllocation Find(byte[] rom){if(rom==null||rom.Length<0x200000||RomLayout.SourceBuilt(rom))return null;int p=NativeCheatMenuCode.Hook;if(Bin.Matches(rom,p,NativeCheatMenuCode.Native)||rom[p]!=0x20)return null;int address=0x1f0000+Bin.U16(rom,p+1)-16-Prefix;if(address<0x1f0000||address+Size>0x200000||!Bin.Matches(rom,address+16,Tag))return null;return Read(rom,address);}
+  public static int Get(EngineSettings settings,byte[] rom,bool duration){var owner=Find(rom);int value;if(settings.Values!=null&&settings.Values.TryGetValue(duration?TicksKey:EnabledKey,out value)){Check(duration,value);return value;}return duration?(owner==null?3600:owner.Ticks):owner!=null&&owner.Enabled?1:0;}
+  static void Check(bool duration,int value){Bin.Require(value>=(duration?1:0)&&value<=(duration?32767:1),"Pause cheats use on/off and1..32767 powerup ticks.");}
+  public static void Set(EngineSettings settings,byte[] rom,bool duration,int value){Check(duration,value);int original=Get(new EngineSettings(),rom,duration);if(settings.Values==null)settings.Values=new Dictionary<string,int>();if(value==original)settings.Values.Remove(duration?TicksKey:EnabledKey);else settings.Values[duration?TicksKey:EnabledKey]=value;}
+  public EngineBlob Blob(){return new EngineBlob{Kind=Kind,RequiredBank=31,InitialAddress=Address,Data=Data(Address,Enabled,Ticks),Pointers=new[]{NativeCheatMenuCode.Hook+1}};}
+  public static int Rebase(EngineBlob blob,Rom source,byte[] target,int address){int mapped=(address>>16)==31&&address+Size<=0x200000?address:0x1f0000;var data=Data(mapped,blob.Data[24]!=0,Bin.U16(blob.Data,26));Buffer.BlockCopy(data,0,blob.Data,0,data.Length);Buffer.BlockCopy(data,0,target,address,data.Length);var hook=NativeCheatMenuCode.Bridge(mapped+16+Prefix);int changes=0;for(int i=0;i<hook.Length;i++){if(source.Bytes[NativeCheatMenuCode.Hook+i]!=hook[i])changes++;target[NativeCheatMenuCode.Hook+i]=hook[i];}return changes;}
+  public static void Validate(byte[] rom){Bin.Require(!RomLayout.SourceBuilt(rom)&&Bin.Matches(rom,NativeCheatMenuCode.Hook-8,new byte[]{0,0xae,0xf8,6,0xd0,9,0x80,3})&&Bin.Matches(rom,NativeCheatMenuCode.Hook+3,new byte[]{0xc5,0x88,0xf0,0xd0,0x85,0x88,0x89,0,0x10}),"Native pause-menu pad/input context differs.");Bin.Require(Find(rom)!=null||Bin.Matches(rom,NativeCheatMenuCode.Hook,NativeCheatMenuCode.Native),"Unknown pause-menu input hook.");}
+  public static void Apply(Rom rom,byte[] target,List<Section> free){var settings=rom.Project.Engine??new EngineSettings();var prior=Find(rom.Bytes);if(prior==null&&(settings.Values==null||!settings.Values.Keys.Any(Resolve)))return;bool enabled=Get(settings,rom.Bytes,false)!=0;if(prior==null&&!enabled)return;Validate(rom.Bytes);int ticks=Get(settings,rom.Bytes,true);Func<Section,bool> fits=s=>s.Start>=0x1f0000&&s.Start+s.Size<=0x200000&&s.Size>=Size;if(prior==null&&!free.Any(fits))Bin.Require(EngineBankReservation.TryPack(rom,target,free,new[]{Size},new[]{31})||EngineBankReservation.TryPackWorld(rom,target,free,new[]{Size},new[]{31}),"Pause cheat controls need "+Size+" bytes in native bank5f. "+rom.Budget.EnginePackingError);EngineStorage.Allocate(rom,target,free,Bin.Slice(Data(0x1f0000,enabled,ticks),16,Payload),Kind,31,NativeCheatMenuCode.Hook+1);}
+ }
+ public sealed class NativeCheatProperties {
+  readonly EngineSettings settings;readonly byte[] bytes;public NativeCheatProperties(EngineSettings s,byte[] rom){settings=s;bytes=rom;NativeCheatAllocation.Validate(rom);}
+  [Category("Pause cheats"),DisplayName("Enable controller cheats"),Description("While paused, hold L+R and use the combinations below. Release all buttons before normal menu use. Commands run once per changed combination, only with the Super FX stopped and a valid living player. Mouse menu input is unchanged. Uses1584 bank5f bytes, no extra RAM or movable slots. Disabled by default; disabling retains its allocation. These are native inventory/powerup effects, not PC keyboard codes or permanent god/noclip.")]
+  public bool Enabled{get{return NativeCheatAllocation.Get(settings,bytes,false)!=0;}set{NativeCheatAllocation.Set(settings,bytes,false,value?1:0);}}
+  [Category("Pause cheats"),DisplayName("Powerup duration (seconds)"),Description("Native timed radiation, invisibility, invulnerability, light and berserk counters.1..32767 nominal ticks; default60seconds at60Hz.")]
+  public decimal Seconds{get{return NativeCheatAllocation.Get(settings,bytes,true)/60m;}set{NativeCheatAllocation.Set(settings,bytes,true,(int)decimal.Round(value*60m,0,MidpointRounding.AwayFromZero));}}
+  [Category("Controls while paused"),DisplayName("L + R + A"),ReadOnly(true)]public string ArsenalAndKeys{get{return "All weapons, ammo, armor and keys";}}
+  [Category("Controls while paused"),DisplayName("L + R + B"),ReadOnly(true)]public string Health{get{return "Restore health to at least100";}}
+  [Category("Controls while paused"),DisplayName("L + R + X"),ReadOnly(true)]public string Armor{get{return "Armor200";}}
+  [Category("Controls while paused"),DisplayName("L + R + Y"),ReadOnly(true)]public string Invulnerability{get{return "Timed invulnerability";}}
+  [Category("Controls while paused"),DisplayName("L + R + Up"),ReadOnly(true)]public string Arsenal{get{return "All weapons, ammo and armor; keep keys";}}
+  [Category("Controls while paused"),DisplayName("L + R + Down"),ReadOnly(true)]public string Map{get{return "Computer area map";}}
+  [Category("Controls while paused"),DisplayName("L + R + Left"),ReadOnly(true)]public string Chainsaw{get{return "Give and select chainsaw";}}
+  [Category("Controls while paused"),DisplayName("L + R + Right"),ReadOnly(true)]public string Berserk{get{return "Berserk, health and fist";}}
+  [Category("Controls while paused"),DisplayName("L + R + A + Up"),ReadOnly(true)]public string Radiation{get{return "Radiation suit";}}
+  [Category("Controls while paused"),DisplayName("L + R + X + Down"),ReadOnly(true)]public string Light{get{return "Light goggles";}}
+  [Category("Controls while paused"),DisplayName("L + R + X + Left"),ReadOnly(true)]public string Invisible{get{return "Invisibility";}}
+ }
+}

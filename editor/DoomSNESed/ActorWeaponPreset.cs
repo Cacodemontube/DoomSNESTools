@@ -1,0 +1,29 @@
+using System;using System.Linq;using System.Collections.Generic;using System.Text;
+namespace DoomSNESed {
+ public enum ActorWeaponPreset {Custom=-1,Fist=0,Pistol=1,Shotgun=2,Chainsaw=3,Chaingun=4,Rocket=5,Plasma=6,BFG=7}
+ public static class ActorWeaponProfile {
+  const int Size=16;static readonly byte[] Tag=Encoding.ASCII.GetBytes("DSTAWP01");
+  public static ActorWeaponPreset Read(MarineActorProgram program){
+   int p=program.Bytes.Length-Size;if(p<25||!Bin.Matches(program.Bytes,p,Tag))return ActorWeaponPreset.Custom;
+   int weapon=Bin.U16(program.Bytes,p+10),version=Bin.U16(program.Bytes,p+8);Bin.Require((version==1||version==2)&&Enum.IsDefined(typeof(ActorWeaponPreset),weapon)&&weapon!=65535&&(version==1?program.Bytes.Skip(p+12).All(b=>b==0):program.Bytes.Skip(p+14).All(b=>b==0)),"Unknown actor weapon profile metadata.");if(version==2)ActorFiringPlan.Validate((ActorFiringMode)program.Bytes[p+12],program.Bytes[p+13]);
+   foreach(int field in program.Relocations)Bin.Require(field+1<p&&0x1f0000+Bin.U16(program.Bytes,field)<program.Address+p,"Actor state links enter weapon profile metadata.");return (ActorWeaponPreset)weapon;
+  }
+  public static ActorFiringMode FiringMode(MarineActorProgram program){if(Read(program)==ActorWeaponPreset.Custom)return ActorFiringMode.WeaponDefault;int p=program.Bytes.Length-Size;return Bin.U16(program.Bytes,p+8)==1?ActorFiringMode.WeaponDefault:(ActorFiringMode)program.Bytes[p+12];}
+  public static int BurstCount(MarineActorProgram program){if(Read(program)==ActorWeaponPreset.Custom)return 1;int p=program.Bytes.Length-Size;return Bin.U16(program.Bytes,p+8)==1?1:program.Bytes[p+13];}
+  public static MarineActorProgram Clear(MarineActorProgram input){var program=input.Relocate(input.Address);if(Read(program)==ActorWeaponPreset.Custom)return program;program.Bytes=program.Bytes.Take(program.Bytes.Length-Size).ToArray();program.ScriptLength-=Size;return program;}
+  static MarineActorProgram Attach(MarineActorProgram input,ActorWeaponPreset preset,ActorFiringMode mode,int burstCount){var program=Clear(input);int p=program.Bytes.Length;Bin.Require(program.Address+p+Size<=0x200000,"Actor weapon metadata exceeds bank5F.");byte[] data=new byte[p+Size];Buffer.BlockCopy(program.Bytes,0,data,0,p);Buffer.BlockCopy(Tag,0,data,p,8);ActorFiringPlan.Validate(mode,burstCount);int version=mode==ActorFiringMode.WeaponDefault&&burstCount==1?1:2;Bin.W16(data,p+8,version);Bin.W16(data,p+10,(int)preset);if(version==2){data[p+12]=(byte)mode;data[p+13]=(byte)burstCount;}program.Bytes=data;program.ScriptLength+=Size;Read(program);return program.Relocate(program.Address);}
+  public static void Apply(byte[] source,EngineSettings settings,ActorProjectDraft draft,int index,ActorWeaponPreset preset){var catalog=AddedSoundCatalog.Find(source);Apply(source,settings,draft,index,preset,catalog==null?107:107+catalog.Sounds.Length);}
+  internal static void Apply(byte[] source,EngineSettings settings,ActorProjectDraft draft,int index,ActorWeaponPreset preset,int soundCount,AddedSoundProject soundDraft=null){ApplyCore(source,settings,draft,index,preset,soundCount,soundDraft,ActorFiringMode.WeaponDefault,1,false);}
+  public static void ApplyFiring(byte[] source,EngineSettings settings,ActorProjectDraft draft,int index,ActorFiringMode mode,int burstCount){var catalog=AddedSoundCatalog.Find(source);ApplyFiring(source,settings,draft,index,mode,burstCount,catalog==null?107:107+catalog.Sounds.Length);}
+  internal static void ApplyFiring(byte[] source,EngineSettings settings,ActorProjectDraft draft,int index,ActorFiringMode mode,int burstCount,int soundCount,AddedSoundProject soundDraft=null){ActorFiringPlan.Validate(mode,burstCount);var preset=Read(draft.Actors[index].Program);Bin.Require(preset!=ActorWeaponPreset.Custom,"Choose a named weapon preset before automatic firing options.");ApplyCore(source,settings,draft,index,preset,soundCount,soundDraft,mode,burstCount,true);}
+  static void ApplyCore(byte[] source,EngineSettings settings,ActorProjectDraft draft,int index,ActorWeaponPreset preset,int soundCount,AddedSoundProject soundDraft,ActorFiringMode mode,int burstCount,bool preserveCustom){
+   Bin.Require(Enum.IsDefined(typeof(ActorWeaponPreset),preset),"Choose a supported weapon preset.");if(preset==ActorWeaponPreset.Custom){draft.Actors[index].Program=Clear(draft.Actors[index].Program);return;}
+   var entry=draft.Actors[index];var cycle=ActorFiringPlan.CycleFrames(source,entry.Program);int[] visuals=cycle.Select(f=>f.Sprite).ToArray();var trial=new ActorProjectDraft{Actors=new List<ActorDraftEntry>(draft.Actors),SpriteCount=draft.SpriteCount,SourceTypes=draft.SourceTypes,SceneryActors=draft.SceneryActors,Behavior=draft.Behavior,Projectiles=draft.Projectiles==null?null:(int[])draft.Projectiles.Clone()};trial.Actors[index]=new ActorDraftEntry{Name=entry.Name,Definition=entry.Definition,Movement=entry.Movement,Program=Clear(entry.Program)};
+   var basePlan=ActorWeaponPlan.Read(source,settings,(int)preset,soundCount,soundDraft);if(preserveCustom){if(cycle.Length==basePlan.Frames.Length)for(int i=0;i<cycle.Length;i++)basePlan.Frames[i].Ticks=cycle[i].Ticks;int follow=ActorFollowupProfile.Read(entry.Program,soundCount);if(follow>=0)foreach(var frame in basePlan.Frames.Where(f=>f.Event==ActorWeaponEvent.SoundOnly))frame.Sound=follow;}var plan=ActorFiringPlan.Apply(basePlan,mode,burstCount);bool close=ActorAttackProgram.CloseMelee(source,trial.Actors[index].Program);ActorAttackChoices.Set(source,trial,index,close,plan.Attack);trial.Actors[index].Program=Attach(ActorWeaponScript.Build(source,trial.Actors[index].Program,plan,true,soundCount,visuals),preset,mode,burstCount);if(preserveCustom)foreach(int field in new[]{11,13,17,19})Bin.W16(trial.Actors[index].Program.Bytes,field,Bin.U16(entry.Program.Bytes,field));trial.Validate(source,soundCount);
+   draft.Actors[index].Program=trial.Actors[index].Program;draft.Projectiles=trial.Projectiles;
+  }
+ }
+}
+
+
+

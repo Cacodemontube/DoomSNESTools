@@ -1,0 +1,22 @@
+using System;using System.Linq;using System.Collections.Generic;
+namespace DoomSNESed {
+ public static class PlayerDamageEffectsSettings {
+  static readonly string[] Fields={"strength","stunTicks"};
+  public static bool Selector(int n){return n>=6&&n<=14||n>=70&&n<=255||Enum.IsDefined(typeof(WeaponProjectile),n);}
+  public static string Key(int selector,bool stun){Bin.Require(Selector(selector),"Choose an enemy or native projectile.");return "playerDamage."+selector+"."+(stun?Fields[1]:Fields[0]);}
+  public static bool Resolve(string key){if(key==null)return false;var p=key.Split('.');int n;return p.Length==3&&p[0]=="playerDamage"&&int.TryParse(p[1],out n)&&Selector(n)&&(p[2]==Fields[0]||p[2]==Fields[1])&&key==Key(n,p[2]==Fields[1]);}
+  public static int Get(EngineSettings settings,byte[] rom,int selector,bool stun){Key(selector,stun);int value;if(settings.Values!=null&&settings.Values.TryGetValue(Key(selector,stun),out value)){Validate(stun,value);return value;}var owner=PlayerDamageEffectsAllocation.Find(rom);var entry=owner==null?null:owner.Effects.FirstOrDefault(e=>e.Definition==selector);return entry==null?0:stun?entry.StunTicks:entry.Strength;}
+  static void Validate(bool stun,int value){Bin.Require(value>=0&&value<=(stun?18000:127),stun?"Movement stun must be0..300seconds.":"Knockback strength must be0..127.");}
+  public static void Set(EngineSettings settings,byte[] rom,int selector,bool stun,int value){Validate(stun,value);string key=Key(selector,stun);int baseline=Get(new EngineSettings(),rom,selector,stun);if(value==baseline)settings.Values.Remove(key);else settings.Values[key]=value;}
+  public static PlayerDamageEffect[] Entries(EngineSettings settings,byte[] rom){var owner=PlayerDamageEffectsAllocation.Find(rom);var selectors=new HashSet<int>(owner==null?new int[0]:owner.Effects.Select(e=>e.Definition));foreach(var key in settings.Values.Keys.Where(Resolve))selectors.Add(int.Parse(key.Split('.')[1]));var entries=new List<PlayerDamageEffect>();foreach(int n in selectors.OrderBy(v=>v)){int force=Get(settings,rom,n,false),stun=Get(settings,rom,n,true);if(force!=0||stun!=0)entries.Add(new PlayerDamageEffect{Definition=n,Strength=force,StunTicks=stun,Projectile=n>=0x8000});}return entries.ToArray();}
+  public static NativeProjectileProgram[] CustomPrograms(EngineSettings settings,byte[] rom){if(settings.Projectiles!=null)return settings.Projectiles.Entries.Select(e=>e.Program).ToArray();var catalog=NativeProjectileCatalog.Find(rom);return catalog==null?new NativeProjectileProgram[0]:catalog.Entries.Select(e=>e.Program).ToArray();}public static bool HasCustom(EngineSettings settings,byte[] rom){return CustomPrograms(settings,rom).Any(p=>p.HasPlayerResponse);}public static bool NeedsStun(EngineSettings settings,byte[] rom){return Entries(settings,rom).Any(e=>e.StunTicks>0)||CustomPrograms(settings,rom).Any(p=>p.PlayerStunTicks>0);}
+  public static double Seconds(EngineSettings settings,byte[] rom,int selector){return Get(settings,rom,selector,true)/60.0;}
+  public static void SetSeconds(EngineSettings settings,byte[] rom,int selector,double value){Bin.Require(!double.IsNaN(value)&&!double.IsInfinity(value)&&value>=0&&value<=300,"Choose0..300seconds of movement stun.");Set(settings,rom,selector,true,(int)Math.Round(value*60,MidpointRounding.AwayFromZero));}
+  public static void AfterRemovingActor(EngineSettings settings,byte[] rom,int type){
+   Bin.Require(type>=70&&type<256,"Choose an added actor to remove.");var entries=Entries(settings,rom).Where(e=>e.Definition>=type&&e.Definition<256).ToArray();var owner=PlayerDamageEffectsAllocation.Find(rom);var baseline=owner==null?new PlayerDamageEffect[0]:owner.Effects;
+   foreach(string key in settings.Values.Keys.Where(Resolve).ToArray()){int n=int.Parse(key.Split('.')[1]);if(n>=type&&n<256)settings.Values.Remove(key);}
+   foreach(var e in baseline.Where(e=>e.Definition>=type&&e.Definition<256)){if(e.Strength!=0)settings.Values[Key(e.Definition,false)]=0;if(e.StunTicks!=0)settings.Values[Key(e.Definition,true)]=0;}
+   foreach(var e in entries.Where(e=>e.Definition>type)){int n=e.Definition-1;var old=baseline.FirstOrDefault(b=>b.Definition==n);foreach(bool stun in new[]{false,true}){int value=stun?e.StunTicks:e.Strength,previous=old==null?0:stun?old.StunTicks:old.Strength;string key=Key(n,stun);if(value==previous)settings.Values.Remove(key);else settings.Values[key]=value;}}
+  }
+ }
+}

@@ -1,0 +1,5 @@
+﻿About music resource
+Source: repository-root Music.s3m supplied for the About screen.
+Embedded module metadata: aryx; k.koch 29.03.95.
+The resource is a stereo 22050 Hz 16-bit PCM rendition of one full module pass, decoded with FFmpeg's libopenmpt demuxer and gzip-compressed. Playback loops only while the About screen is open and enabled. The visualizer analyzes this same PCM.
+Regenerate with scripts/render_about_music.ps1 and a local FFmpeg installation supporting libopenmpt. FFmpeg is a build-time tool, not a runtime dependency. Keep the original module attribution.

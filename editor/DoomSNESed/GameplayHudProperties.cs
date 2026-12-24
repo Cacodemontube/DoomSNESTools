@@ -1,0 +1,30 @@
+using System.ComponentModel;
+namespace DoomSNESed {
+ public sealed class GameplayHudProperties {
+  readonly EngineSettings settings;readonly byte[] bytes;readonly int baseline;public GameplayHudProperties(EngineSettings s,byte[] b){settings=s;bytes=b;baseline=GameplayHudSettings.GetMask(new EngineSettings(),b);}bool Get(int n){int value;if(settings.Values!=null&&settings.Values.TryGetValue(GameplayHudSettings.Keys[n],out value)){Bin.Require(value==0||value==1,"Invalid HUD switch.");return value!=0;}return(baseline&(1<<n))!=0;}void Set(int n,bool value){GameplayHudSettings.Set(settings,bytes,n,value);}
+  LineTextOptions TextOptions{get{return settings.TextTriggers??(LineTextAllocation.Find(bytes)==null?new LineTextOptions():LineTextAllocation.Find(bytes).Document.Options);}}
+  LineTextOptions EditText(){if(settings.TextTriggers==null)settings.TextTriggers=ProjectJson.Create().Deserialize<LineTextOptions>(ProjectJson.Create().Serialize(TextOptions));return settings.TextTriggers;}
+  [Category("Notifications"),DisplayName("Secret discovered message"),Description("Show A secret is revealed! in the small red Doom font at the upper left or center, once for each newly discovered secret. Independent of linedef text style.")]
+  public SecretTextNotification SecretNotification{get{return TextOptions.SecretNotification;}set{Bin.Require(System.Enum.IsDefined(typeof(SecretTextNotification),value),"Choose an available notification position.");EditText().SecretNotification=value;}}
+  [Category("Notifications"),DisplayName("Secret message duration (frames)"),Description("How many native video frames to show the secret notification. The default 180 is about three seconds at 60 frames/second.")]
+  public int SecretDuration{get{return TextOptions.SecretDuration;}set{Bin.Require(value>=1&&value<=32767,"Choose 1..32767 video frames.");EditText().SecretDuration=value;}}
+  [Category("Counters"),DisplayName("Frame rate (FPS)"),Description("Show 60 divided by native elapsed video ticks per rendered frame. Uses the small in-game message font. Show FPS decimals displays two decimal places. Measurement uses native video ticks per rendered frame, not host/emulator speed.")]public bool Fps{get{return Get(0);}set{Set(0,value);}}
+  [Category("Counters"),DisplayName("Show FPS decimals"),Description("Display two rounded decimal places, for example 8.57 instead of 8. This does not increase native video-tick timing resolution. Disable to use the original integer display.")]public bool FpsDecimals{get{return Get(11);}set{Set(11,value);}}
+  [Category("Clock / timer"),DisplayName("Level timer"),RefreshProperties(RefreshProperties.All),Description("Display HH:MM:SS.mmm, or HH:MM:SS when milliseconds are hidden. Counts native gameplay video ticks; pauses with the engine and resets on level start/restart. Hours continue beyond the original 59:59 timer without changing that timer or intermission values.")]public bool Time{get{return Get(1);}set{Set(1,value);}}
+  [Category("Clock / timer"),DisplayName("Show milliseconds"),Description("Show .mmm after seconds. Updates at native video-tick resolution (about 16.7 ms at 60 ticks/second), rather than individual millisecond resolution. Disable for HH:MM:SS.")]public bool Milliseconds{get{return Get(10);}set{Set(10,value);}}
+  [Category("Counters"),DisplayName("Enemies killed"),Description("Show the native level kill statistic without changing scoring or enemy behavior.")]public bool Killed{get{return Get(2);}set{Set(2,value);}}
+  [Category("Counters"),DisplayName("Enemies left"),Description("Initial native kill total minus kills, clamped to zero. Uses the game's level statistics; it is not a continuous scan of respawned enemies.")]public bool EnemiesLeft{get{return Get(3);}set{Set(3,value);}}
+  [Category("Counters"),DisplayName("Secrets found"),Description("Show the native count of discovered secret sectors.")]public bool SecretsFound{get{return Get(4);}set{Set(4,value);}}
+  [Category("Counters"),DisplayName("Secrets left"),Description("Native total secrets minus discovered secrets, clamped to zero.")]public bool SecretsLeft{get{return Get(5);}set{Set(5,value);}}
+  [Category("Counters"),DisplayName("Engine frame number"),Description("Native render-generation counter. The engine resets its generation at 61,440; this is separate from elapsed video ticks and FPS.")]public bool Frame{get{return Get(6);}set{Set(6,value);}}
+  [Category("Stamina meter"),DisplayName("Show stamina meter"),Description("Show stamina as a percentage using the native red Doom font. Requires running stamina, configured under Player / Movement and surfaces / Stamina.")]
+  public bool ShowStaminaMeter{get{return PlayerStaminaSettings.GetMeter(settings,bytes);}set{PlayerStaminaSettings.SetMeter(settings,bytes,value);}}
+ }
+ public sealed class EngineDebugProperties {
+  readonly EngineSettings settings;readonly byte[] bytes;readonly int baseline;public EngineDebugProperties(EngineSettings s,byte[] b){settings=s;bytes=b;baseline=GameplayHudSettings.GetMask(new EngineSettings(),b);}
+  bool Get(int n){int value;if(settings.Values!=null&&settings.Values.TryGetValue(GameplayHudSettings.Keys[n],out value)){Bin.Require(value==0||value==1,"Invalid debug switch.");return value!=0;}return(baseline&(1<<n))!=0;}
+  [Category("Native diagnostics"),DisplayName("Allocated object count"),Description("Show the native allocated movable-object count, a DoomFX debug-screen metric. Includes actors and projectiles, not just enemies.")]public bool Objects{get{return Get(7);}set{GameplayHudSettings.Set(settings,bytes,7,value);}}
+  [Category("Native diagnostics"),DisplayName("Active engine tasks"),Description("Show the native allocated task counter used by DoomFX diagnostics.")]public bool Tasks{get{return Get(8);}set{GameplayHudSettings.Set(settings,bytes,8,value);}}
+  [Category("Native diagnostics"),DisplayName("Player coordinates"),Description("Show integer X/Y/Z from the native live player-object pointer, including relocated object storage. Uses the small in-game font.")]public bool Coordinates{get{return Get(9);}set{GameplayHudSettings.Set(settings,bytes,9,value);}}
+ }
+}

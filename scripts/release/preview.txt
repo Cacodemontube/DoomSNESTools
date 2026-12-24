@@ -1,0 +1,42 @@
+Game previews
+
+Standard 2 MiB games use the built-in PreviewEngine. For new 4 MiB
+Super FX games, open the saved .sfc directly in a compatible emulator.
+Mesen is recommended. The tools ask you to select an emulator if
+you request Play preview or F9 for a 4 MiB game. Building does not
+require or launch an emulator. Speed may differ from original hardware.
+
+Demo recording uses the private runtime for controller input.
+The keyboard bindings below apply to PreviewEngine. External emulators
+use their own controller and keyboard settings.
+
+Private PreviewEngine for DoomSNESTools
+
+Use Play preview in either tool. In DoomSNESed you can also press F9.
+The runtime starts only under a supported tool from its preview-runtime folder.
+Keep this executable, its libraries and notices in place.
+
+Play an exported SFC or SMC directly through the tools. For a DSE patch,
+select the exact base ROM used to build it. Keep matching SFC and DSE files
+together. A supported engine patch can use a temporary reconstructed SFC.
+Do not mix files from different builds. Native helper previews require the
+1995 USA engine layout.
+
+The compact runtime retains SNES timing, native audio, controller
+and keyboard support, mouse input and demo recording. Preview snapshots are
+specific to the runtime version. Keep your ROMs and .sntproj backups.
+
+Keyboard works without a controller. Connecting a supported controller selects
+it. Disconnecting releases held buttons and returns to keyboard input.
+
+Default keyboard bindings
+  SNES D-pad     Arrow keys
+  SNES Y         A
+  SNES B         Z
+  SNES A         X
+  SNES X         S
+  SNES L and R   C and V
+  Start          Enter
+  Select         Right Shift
+
+The preview creates keybinds.ini if needed. Existing bindings remain editable.

@@ -1,0 +1,38 @@
+{
+  "origin": "Local DoomSNESRecomp checkout; optional preview-only profile, full-game behavior retained when DOOM_TOOLS_PREVIEW is off.",
+  "revision": "Local working-tree snapshot; exact before/after content hashes identify this profile.",
+  "changedFiles": [
+    {
+      "path": "CMakeLists.txt",
+      "before": "FAB5471AC5ED80518CDC99BCDB677CDB6D17FCCDD6FC13AAE4C1DB749C081179",
+      "after": "7D701FF1DB53E81802FB031DCF2408820C93E6ED7A5F6D651636F2621E5AAAA1"
+    },
+    {
+      "path": "snesrecomp/runner/src/desktop/host_main.c",
+      "before": "E97FBAFB9E8C1D2229D767E40C26BE272C234031201C330B4840480E38727904",
+      "after": "20B49E919E577C175460FDE62E260E670D0C9BE1E264EDF6679EDC1D2E7C65AD"
+    }
+  ],
+  "configuration": [
+    "DOOM_TOOLS_PREVIEW=ON",
+    "DOOM_SNESED_TEST=ON",
+    "DOOM_ENABLE_IPO=OFF",
+    "BUILD_TESTING=OFF"
+  ],
+  "removed": [
+    "Dear ImGui launcher",
+    "Generate/rebuild wizard and its code-generation host",
+    "Optional game mod activation",
+    "Unused launcher fonts, logos and mod catalog in distribution"
+  ],
+  "retained": [
+    "ROM/editor launch bridge and guard",
+    "Native rendering and audio",
+    "Keyboard fallback and automatic SDL controller selection"
+  ],
+  "originalBytes": 12379752,
+  "compactBytes": 6162944,
+  "reductionPercent": 50.22,
+  "binarySha256": "48FA7E155271F825DD985673320FAC0B74E82A0CCCF083972130F9698A37D3F2",
+  "verification": "Stock and modified high-detail ROMs; SDL virtual hotplug/button/disconnect; offline dummy stereo audio; direct-launch refusal. No physical SNES or controller test. No generated game code or ROM is included in this profile."
+}

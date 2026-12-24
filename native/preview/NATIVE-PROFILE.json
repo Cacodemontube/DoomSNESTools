@@ -1,0 +1,199 @@
+{
+  "target": "Windows x64 PreviewEngine",
+  "checkoutVersion": "0.04",
+  "compiler": "gcc.exe (Rev4, Built by MSYS2 project) 16.2.0",
+  "build": "Release, PREVIEW_PROFILE=USE, integrated host with native demo capture for slots 0 through 26",
+  "source": {
+    "src/preview_engine_gate.c": "E1569C15909EDC1D61733D91CDB6395E293D093A0B273899259324543CB56ECB",
+    "src/doom_editor_patch.c": "2885DDA873FBEBB1F483B99FAFCB58006370DC18C62C430D665C9F23A2C066BF",
+    "src/doom_editor.c": "8D44E6D102EA1CBAF16CF601558D8383B885B91BDBBAF92A11A1AA7876987B4B",
+    "src/doom_cpu_core.c": "FDE1B9BC0726BDCFFFFCF56C00822F8914786184341DD14B78A04158710F86F1",
+    "src/doom_native_mouse.c": "D7B1B12987F63FF8931927C28D7E3597E7421AA2AF96249A9559371810602814",
+    "snesrecomp/runner/runner.cmake": "C19659D718BBF2EB1E7C360060E0ED68EF3D52E576976FD12C69366EACC21CCB",
+    "snesrecomp/runner/src/desktop/host_main.c": "393A4D942043F9FEA3D5FE891AD6EE0DBBEEB5C0E928A4733823556046B341AF",
+    "snesrecomp/runner/src/desktop/tools_demo_capture.h": "E4BF68FCD13A8C6A5FEE1611A76962149C51D9C9085D9F3F9516843D888D629E",
+    "snesrecomp/runner/src/snes/apu.c": "FFDD124E06037106C4B7660C2132144B30670B5378BDB0E9408EB27C07D32AD9",
+    "snesrecomp/runner/src/snes/spc.c": "B3D56393B54D4B3B3FB8F9E12B73A7C58339DD44E8C7404B30D9CED07578FEA4",
+    "snesrecomp/runner/src/snes/dsp.c": "548425F220BFF313C116F7129A2B13F8D4F0DC1398BA0E53DA65A002D2D9C785",
+    "snesrecomp/runner/src/snes/dma.c": "51302CBE7CFFD092BCBCECF734CA4552776B05E730CF415EAC180B9AB79BBCF5",
+    "snesrecomp/runner/src/snes/snes.c": "6F5676031B4185202DE4E918F7C959E4E2639F55834ACF126B2698E27D80D8FF",
+    "snesrecomp/runner/src/snes/ppu.c": "B46687A82162DA3B1E0FD0C093A0AE8DBF8E6CD47E220D196154A47172B1806C",
+    "snesrecomp/runner/src/snes/ppu_legacy.c": "B7BC1226F7C295EEE9A2C1E82821291841F5BB00F3EB1794938630DBFD807ACC",
+    "snesrecomp/runner/src/snes/cart.c": "A5E23B1B614A7C38744633A43FC10DF1D44FFE55456182290FEE3DF7B07B1FE6",
+    "snesrecomp/runner/src/snes/superfx.c": "191B56A0B3FA7FD2EC315810164595D44D9DF72C3E81106A39D8732DC9DA20A1",
+    "snesrecomp/runner/src/snes/interp816.c": "C4BA0746490B0937FAEC3B63E29E90CF2135439FC1C4BDDF7AC634BA5593B150"
+  },
+  "profile": {
+    "CMakeLists.txt": "C80FC96E91068B94E0DCFDF86CF141691EA21513759D9FB767E69685014A772E",
+    "preview_main.c": "70D9FDCA32E906AD05CFF511538FEDFC5CD4BB6779C0BA9120C806760C8530F1",
+    "preview_ppu.cmake": "4AD59B01FA3334A0BAC72217F32379FC154D02E0AD91331252384A32085ED2C3",
+    "tools_demo_record.h": "744267F3857EFEF8F58E67B48364994EF0B97DA300EF05673B090D88545324F9"
+  },
+  "benchmarkScript": [
+    "wait 400",
+    "dump title",
+    "press start 6",
+    "wait 300",
+    "dump episode",
+    "press start 6",
+    "wait 300",
+    "dump ready",
+    "press select 8",
+    "wait 45",
+    "dump map",
+    "press select 8",
+    "wait 30",
+    "press start 6",
+    "wait 42",
+    "dump pause",
+    "press start 6",
+    "wait 44",
+    "press right 26",
+    "wait 30",
+    "dump right",
+    "press l 28",
+    "wait 35",
+    "dump leftstrafe",
+    "press up 42",
+    "wait 24",
+    "dump walk",
+    "wait 280",
+    "dump later",
+    "quit"
+  ],
+  "benchmark": {
+    "previous": {
+      "bytes": 2726912,
+      "sha256": "4B26D25FAB7283FE8097E2D64AD2000F759C2CE6D0942B419D8D4C27A8BC245F",
+      "runs": [
+        {
+          "wall_ms": 28699,
+          "cpu_ms": 8093,
+          "peak_kib": 58128,
+          "audioL": 2289,
+          "audioR": 2645,
+          "peak": 29407,
+          "samples": 904665
+        }
+      ]
+    },
+    "candidate": {
+      "bytes": 2727936,
+      "sha256": "A853372C943CA18787845757A4570DAAFE155383429D60298A94E2CFDC7B3A2C",
+      "runs": [
+        {
+          "wall_ms": 28565,
+          "cpu_ms": 7140,
+          "peak_kib": 58404,
+          "audioL": 2297,
+          "audioR": 2655,
+          "peak": 29426,
+          "samples": 900945
+        },
+        {
+          "wall_ms": 28670,
+          "cpu_ms": 6453,
+          "peak_kib": 58412,
+          "audioL": 2290,
+          "audioR": 2646,
+          "peak": 29446,
+          "samples": 903921
+        }
+      ]
+    },
+    "checks": "All 9 framebuffers and 45 memory dumps matched the previous executable byte for byte. Stereo capture, virtual controller, direct-launch rejection and normal exit checked with dummy SDL video and audio. Native 60 Hz pacing. One paired run provides a regression check only."
+  },
+  "historicalBenchmark": {
+    "previous": {
+      "bytes": 6165504,
+      "sha256": "3309A5BCA7C189E2F827835399C3EA422CF2F5C29BEE79379E6BBB4F9B5D4A60",
+      "runs": [
+        {
+          "wall_ms": 29233,
+          "cpu_ms": 9718,
+          "peak_kib": 110724,
+          "audioL": 2297,
+          "audioR": 2654,
+          "peak": 29383,
+          "samples": 897969
+        },
+        {
+          "wall_ms": 29064,
+          "cpu_ms": 9640,
+          "peak_kib": 110968,
+          "audioL": 2297,
+          "audioR": 2655,
+          "peak": 29351,
+          "samples": 897969
+        },
+        {
+          "wall_ms": 29102,
+          "cpu_ms": 10328,
+          "peak_kib": 111008,
+          "audioL": 2296,
+          "audioR": 2653,
+          "peak": 29400,
+          "samples": 898713
+        }
+      ],
+      "medians": {
+        "wall_ms": 29102,
+        "cpu_ms": 9718,
+        "peak_kib": 110968,
+        "audioL": 2297,
+        "audioR": 2654,
+        "peak": 29383,
+        "samples": 897969
+      }
+    },
+    "candidate": {
+      "bytes": 2726912,
+      "sha256": "4B26D25FAB7283FE8097E2D64AD2000F759C2CE6D0942B419D8D4C27A8BC245F",
+      "runs": [
+        {
+          "wall_ms": 28481,
+          "cpu_ms": 6078,
+          "peak_kib": 58332,
+          "audioL": 2301,
+          "audioR": 2659,
+          "peak": 29402,
+          "samples": 894993
+        },
+        {
+          "wall_ms": 28542,
+          "cpu_ms": 6031,
+          "peak_kib": 58168,
+          "audioL": 2296,
+          "audioR": 2654,
+          "peak": 29322,
+          "samples": 898713
+        },
+        {
+          "wall_ms": 28497,
+          "cpu_ms": 6234,
+          "peak_kib": 58300,
+          "audioL": 2298,
+          "audioR": 2655,
+          "peak": 29417,
+          "samples": 896481
+        }
+      ],
+      "medians": {
+        "wall_ms": 28497,
+        "cpu_ms": 6078,
+        "peak_kib": 58300,
+        "audioL": 2298,
+        "audioR": 2655,
+        "peak": 29402,
+        "samples": 896481
+      }
+    },
+    "reduction_pct": {
+      "cpu_ms": 37.46,
+      "peak_kib": 47.46,
+      "wall_ms": 2.08,
+      "bytes": 55.77
+    },
+    "checks": "9 framebuffers against reference pixels and 45 memory dumps against the previous runtime in each run. Stereo recording, virtual input and normal exit. 1675 NTSC console fields with dummy SDL video and audio."
+  }
+}

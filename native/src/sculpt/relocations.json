@@ -1,0 +1,512 @@
+[
+  {
+    "site": "EntrySecondCall",
+    "kind": "long",
+    "target": "SculpturedLightDemo"
+  },
+  {
+    "site": "Reloc_0",
+    "kind": "word",
+    "target": "SCULPT_CHRSET"
+  },
+  {
+    "site": "Reloc_1",
+    "kind": "bank",
+    "target": "SCULPT_CHRSET"
+  },
+  {
+    "site": "Reloc_2",
+    "kind": "word",
+    "target": "SCULPT_SCREEN"
+  },
+  {
+    "site": "Reloc_3",
+    "kind": "bank",
+    "target": "SCULPT_CHRSET"
+  },
+  {
+    "site": "Reloc_4",
+    "kind": "word",
+    "target": "L_BuildMapRow1"
+  },
+  {
+    "site": "Reloc_5",
+    "kind": "word",
+    "target": "L_BuildMapRow2"
+  },
+  {
+    "site": "Reloc_6",
+    "kind": "word",
+    "target": "L_BuildMapLoop"
+  },
+  {
+    "site": "Reloc_7",
+    "kind": "word",
+    "target": "L_ClearSculptMap"
+  },
+  {
+    "site": "Reloc_8",
+    "kind": "word",
+    "target": "L_SetSculptMap"
+  },
+  {
+    "site": "Reloc_9",
+    "kind": "word",
+    "target": "L_SculptMapLoop"
+  },
+  {
+    "site": "Reloc_10",
+    "kind": "long",
+    "target": "SculptClearValues"
+  },
+  {
+    "site": "Reloc_11",
+    "kind": "word",
+    "target": "L_SetClearLoop"
+  },
+  {
+    "site": "Reloc_12",
+    "kind": "word",
+    "target": "L_SetClearVram"
+  },
+  {
+    "site": "Reloc_13",
+    "kind": "word",
+    "target": "L_CalcVramAddrs"
+  },
+  {
+    "site": "Reloc_14",
+    "kind": "word",
+    "target": "L_ReadBackChars"
+  },
+  {
+    "site": "Reloc_15",
+    "kind": "word",
+    "target": "L_ReadBackChars"
+  },
+  {
+    "site": "Reloc_16",
+    "kind": "word",
+    "target": "L_ClearCharLoop"
+  },
+  {
+    "site": "Reloc_17",
+    "kind": "word",
+    "target": "L_ClearCharLoop"
+  },
+  {
+    "site": "Reloc_18",
+    "kind": "word",
+    "target": "L_ClearRowLoop"
+  },
+  {
+    "site": "Reloc_19",
+    "kind": "word",
+    "target": "L_ClearSculptLoop"
+  },
+  {
+    "site": "Reloc_20",
+    "kind": "bank",
+    "target": "SculptColorPallette"
+  },
+  {
+    "site": "Reloc_21",
+    "kind": "word",
+    "target": "SculptColorPallette"
+  },
+  {
+    "site": "Reloc_22",
+    "kind": "word",
+    "target": "L_TransferAndClearWindow"
+  },
+  {
+    "site": "Reloc_23",
+    "kind": "word",
+    "target": "L_TransferAndClearWindow"
+  },
+  {
+    "site": "Reloc_24",
+    "kind": "word",
+    "target": "L_TransferRow"
+  },
+  {
+    "site": "Reloc_25",
+    "kind": "word",
+    "target": "L_DmaChars"
+  },
+  {
+    "site": "Reloc_26",
+    "kind": "word",
+    "target": "SculptWindowHDmaTable"
+  },
+  {
+    "site": "Reloc_27",
+    "kind": "bank",
+    "target": "SculptWindowHDmaTable"
+  },
+  {
+    "site": "Reloc_28",
+    "kind": "word",
+    "target": "L_WaitVBlank"
+  },
+  {
+    "site": "Reloc_29",
+    "kind": "word",
+    "target": "L_SetFadeIn"
+  },
+  {
+    "site": "Reloc_30",
+    "kind": "word",
+    "target": "L_FadeUpLoop"
+  },
+  {
+    "site": "Reloc_31",
+    "kind": "word",
+    "target": "L_WaitX"
+  },
+  {
+    "site": "Reloc_32",
+    "kind": "word",
+    "target": "L_SetSource"
+  },
+  {
+    "site": "Reloc_33",
+    "kind": "word",
+    "target": "L_TransferRow"
+  },
+  {
+    "site": "Reloc_34",
+    "kind": "word",
+    "target": "L_DrawDust"
+  },
+  {
+    "site": "Reloc_35",
+    "kind": "word",
+    "target": "L_WaitDmaChars"
+  },
+  {
+    "site": "Reloc_36",
+    "kind": "word",
+    "target": "L_TransferAndClearWindow"
+  },
+  {
+    "site": "Reloc_37",
+    "kind": "word",
+    "target": "L_CutLoop"
+  },
+  {
+    "site": "Reloc_38",
+    "kind": "word",
+    "target": "L_CopyChangeLoop"
+  },
+  {
+    "site": "Reloc_39",
+    "kind": "word",
+    "target": "L_WaitVBlank"
+  },
+  {
+    "site": "Reloc_40",
+    "kind": "word",
+    "target": "L_SetSource"
+  },
+  {
+    "site": "Reloc_41",
+    "kind": "word",
+    "target": "L_TransferSlash"
+  },
+  {
+    "site": "Reloc_42",
+    "kind": "word",
+    "target": "L_DrawDust"
+  },
+  {
+    "site": "Reloc_43",
+    "kind": "word",
+    "target": "L_WaitDmaChars"
+  },
+  {
+    "site": "Reloc_44",
+    "kind": "word",
+    "target": "L_TransferAndClearWindow"
+  },
+  {
+    "site": "Reloc_45",
+    "kind": "word",
+    "target": "L_CutSlashLoop"
+  },
+  {
+    "site": "Reloc_46",
+    "kind": "word",
+    "target": "L_WaitX"
+  },
+  {
+    "site": "Reloc_47",
+    "kind": "word",
+    "target": "L_WaitVBlank"
+  },
+  {
+    "site": "Reloc_48",
+    "kind": "word",
+    "target": "L_ForceOff"
+  },
+  {
+    "site": "Reloc_49",
+    "kind": "word",
+    "target": "L_SetFadeOut"
+  },
+  {
+    "site": "Reloc_50",
+    "kind": "word",
+    "target": "L_FadeDownLoop"
+  },
+  {
+    "site": "Reloc_51",
+    "kind": "word",
+    "target": "L_WaitVBlank"
+  },
+  {
+    "site": "Reloc_52",
+    "kind": "word",
+    "target": "L_WaitXLoop"
+  },
+  {
+    "site": "Reloc_53",
+    "kind": "word",
+    "target": "L_WaitOutBlankLoop"
+  },
+  {
+    "site": "Reloc_54",
+    "kind": "word",
+    "target": "L_WaitInBlankLoop"
+  },
+  {
+    "site": "Reloc_55",
+    "kind": "word",
+    "target": "L_ReadBackLoop"
+  },
+  {
+    "site": "Reloc_56",
+    "kind": "word",
+    "target": "L_WaitVBlank"
+  },
+  {
+    "site": "Reloc_57",
+    "kind": "word",
+    "target": "L_DrawCharsLoop"
+  },
+  {
+    "site": "Reloc_58",
+    "kind": "word",
+    "target": "L_BeginningClear"
+  },
+  {
+    "site": "Reloc_59",
+    "kind": "word",
+    "target": "L_SkipForSlash"
+  },
+  {
+    "site": "Reloc_60",
+    "kind": "word",
+    "target": "L_ClearAddr"
+  },
+  {
+    "site": "Reloc_61",
+    "kind": "word",
+    "target": "L_ClearAddr"
+  },
+  {
+    "site": "Reloc_62",
+    "kind": "word",
+    "target": "L_SetDeltaX"
+  },
+  {
+    "site": "Reloc_63",
+    "kind": "long",
+    "target": "SculptMaskTable"
+  },
+  {
+    "site": "Reloc_64",
+    "kind": "word",
+    "target": "L_CheckEndPoint"
+  },
+  {
+    "site": "Reloc_65",
+    "kind": "word",
+    "target": "L_SetPoint"
+  },
+  {
+    "site": "Reloc_66",
+    "kind": "word",
+    "target": "L_DrawOnly"
+  },
+  {
+    "site": "Reloc_67",
+    "kind": "word",
+    "target": "L_NextPixel"
+  },
+  {
+    "site": "Reloc_68",
+    "kind": "word",
+    "target": "L_DrawOnly"
+  },
+  {
+    "site": "Reloc_69",
+    "kind": "word",
+    "target": "L_NextPixel"
+  },
+  {
+    "site": "Reloc_70",
+    "kind": "word",
+    "target": "L_TransferBitLoop"
+  },
+  {
+    "site": "Reloc_71",
+    "kind": "word",
+    "target": "L_TransferCharLoop"
+  },
+  {
+    "site": "Reloc_72",
+    "kind": "word",
+    "target": "L_CheckEndSlash"
+  },
+  {
+    "site": "Reloc_73",
+    "kind": "word",
+    "target": "L_NextSlash"
+  },
+  {
+    "site": "Reloc_74",
+    "kind": "word",
+    "target": "L_NextSlash"
+  },
+  {
+    "site": "Reloc_75",
+    "kind": "word",
+    "target": "L_SetSlash"
+  },
+  {
+    "site": "Reloc_76",
+    "kind": "word",
+    "target": "L_SetSlash"
+  },
+  {
+    "site": "Reloc_77",
+    "kind": "word",
+    "target": "L_NextSlash"
+  },
+  {
+    "site": "Reloc_78",
+    "kind": "word",
+    "target": "L_TransferBitSlashLoop"
+  },
+  {
+    "site": "Reloc_79",
+    "kind": "word",
+    "target": "L_TransferBitSlashLoop"
+  },
+  {
+    "site": "Reloc_80",
+    "kind": "word",
+    "target": "L_DoneDrawDust"
+  },
+  {
+    "site": "Reloc_81",
+    "kind": "word",
+    "target": "L_DoneDrawDust"
+  },
+  {
+    "site": "Reloc_82",
+    "kind": "word",
+    "target": "L_SetWindow"
+  },
+  {
+    "site": "Reloc_83",
+    "kind": "word",
+    "target": "L_DoneDrawDust"
+  },
+  {
+    "site": "Reloc_84",
+    "kind": "word",
+    "target": "L_SetWindow"
+  },
+  {
+    "site": "Reloc_85",
+    "kind": "word",
+    "target": "L_DoneDrawDust"
+  },
+  {
+    "site": "Reloc_86",
+    "kind": "word",
+    "target": "L_SetWindow"
+  },
+  {
+    "site": "Reloc_87",
+    "kind": "word",
+    "target": "L_ColumnLoop"
+  },
+  {
+    "site": "Reloc_88",
+    "kind": "word",
+    "target": "L_ColumnLoop"
+  },
+  {
+    "site": "Reloc_89",
+    "kind": "word",
+    "target": "L_ColumnLoop"
+  },
+  {
+    "site": "Reloc_90",
+    "kind": "word",
+    "target": "L_StartLine2"
+  },
+  {
+    "site": "Reloc_91",
+    "kind": "word",
+    "target": "L_DoLine1"
+  },
+  {
+    "site": "Reloc_92",
+    "kind": "word",
+    "target": "L_LineFromX"
+  },
+  {
+    "site": "Reloc_93",
+    "kind": "word",
+    "target": "L_DoneLine"
+  },
+  {
+    "site": "Reloc_94",
+    "kind": "word",
+    "target": "L_DoLine2"
+  },
+  {
+    "site": "Reloc_95",
+    "kind": "word",
+    "target": "L_SetDeltaY"
+  },
+  {
+    "site": "Reloc_96",
+    "kind": "word",
+    "target": "L_LineEntry"
+  },
+  {
+    "site": "Reloc_97",
+    "kind": "word",
+    "target": "L_DoneOverflow"
+  },
+  {
+    "site": "Reloc_98",
+    "kind": "word",
+    "target": "L_DoneLine"
+  },
+  {
+    "site": "Reloc_99",
+    "kind": "word",
+    "target": "L_OverflowLoop"
+  },
+  {
+    "site": "Reloc_100",
+    "kind": "word",
+    "target": "L_AdvanceLine"
+  }
+]

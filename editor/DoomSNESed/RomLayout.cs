@@ -6,7 +6,7 @@ namespace DoomSNESed {
         sealed class Profile {public Dictionary<int,int> Points=new Dictionary<int,int>();}
         static readonly ConditionalWeakTable<byte[],Profile> profiles=new ConditionalWeakTable<byte[],Profile>();
         public static bool SourceBuilt(byte[] b){Profile p;return profiles.TryGetValue(b,out p);}
-        public static int At(byte[] b,int address){Profile p;if(!profiles.TryGetValue(b,out p))return address;int value;if(p.Points.TryGetValue(address,out value))return value;
+        public static int At(byte[] b,int address){int weaponAddress;if(WeaponCutStorage.Resolve(b,address,out weaponAddress))return weaponAddress;Profile p;if(!profiles.TryGetValue(b,out p))return address;int value;if(p.Points.TryGetValue(address,out value))return value;
             if(address>=0xed5cd&&address<0xeffbb)return address+0x10019;
             if(address>=0x1f312e&&address<0x1f38ac)return address-0x1f312e+0x115552;
             if(address>=0x1f5ec6&&address<0x1f64a0)return address-0x1f5ec6+0x11a426;
@@ -30,7 +30,7 @@ namespace DoomSNESed {
             for(int i=0;i<8;i++){int bank=b[0xf7df8+i*2]&63,tileBank=b[0xf7df9+i*2]&63;add(oldImages[i],bank*65536+Bin.U16(b,0xf7e08+i*2));add(oldChars[i],bank*65536+Bin.U16(b,0xf7e28+i*2));add(oldMisc[i],bank*65536+Bin.U16(b,0xf7e48+i*2));add(oldTiles[i],tileBank*65536+Bin.U16(b,0xf7e68+i*2));}
             profiles.Remove(b);profiles.Add(b,p);return true;
         }
-        public static int WeaponBytes(byte[] b,int weapon,int fallback){return SourceBuilt(b)?Bin.U16(b,0xf7e78+weapon*2):fallback;}
+        public static int WeaponBytes(byte[] b,int weapon,int fallback){return WeaponCutStorage.Length(b,weapon,3);}
         public static List<Section> Free(byte[] b){int end=Math.Min(b.Length,0x200000),start=end;while(start>0x12130a&&(b[start-1]==0||b[start-1]==255))start--;
             Action<int> keep=n=>{Bin.Require(n<=end,"An existing source-ROM asset exceeds the Super FX window.");start=Math.Max(start,n);};
             int chunks=AudioRom.ChunkAddress(b);keep(AudioRom.ListEnd(b));keep(chunks+(chunks==At(b,AudioRom.Chunks)?371:512)*5);for(int i=0;i<AudioRom.ChunkCount(b);i++){int p=chunks+i*5,n=Bin.U16(b,p+3);keep(GraphicsAssets.Address(b,p)+((n&32768)!=0?(n&32767)+2:n));}

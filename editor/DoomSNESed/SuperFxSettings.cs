@@ -1,0 +1,24 @@
+using System;using System.ComponentModel;
+namespace DoomSNESed {
+ public enum SuperFxClock {Normal10MHz=0,Fast21MHz=1}
+ public static class SuperFxSettings {
+  public const string ClockKey="hardware.superfx.clock",MultiplyKey="hardware.superfx.fastMultiply";
+  public const int Clock=0x1fa269,InitialConfig=0x1fa26e,ActiveConfig=0x1c0169;
+  public static bool Resolve(string key){return key==ClockKey||key==MultiplyKey;}
+  public static void Verify(byte[] b){Bin.Require(!RomLayout.SourceBuilt(b),"GSU register-init mappings for relocated engines are not verified.");foreach(int p in new[]{Clock,InitialConfig,ActiveConfig})Bin.Require(b[p-1]==0xa9&&b[p+1]==0x8d&&Bin.U16(b,p+2)==(p==Clock?0x3039:0x3037),"Unsupported native GSU register initialization.");Bin.Require(b[Clock]<=1&&(b[InitialConfig]&~0x20)==0x80&&(b[ActiveConfig]&~0x20)==0&&((b[InitialConfig]^b[ActiveConfig])&0x20)==0,"Unsupported GSU clock/config bits.");}
+  public static int Get(EngineSettings s,byte[] b,bool multiply){Verify(b);int value;return s.Values!=null&&s.Values.TryGetValue(multiply?MultiplyKey:ClockKey,out value)?value:multiply?((b[InitialConfig]&32)!=0?1:0):b[Clock];}
+  public static void Set(EngineSettings s,byte[] b,bool multiply,int value){Verify(b);Bin.Require(value==0||value==1,"Choose a native GSU timing mode.");int original=multiply?((b[InitialConfig]&32)!=0?1:0):b[Clock];if(s.Values==null)s.Values=new System.Collections.Generic.Dictionary<string,int>();if(value==original)s.Values.Remove(multiply?MultiplyKey:ClockKey);else s.Values[multiply?MultiplyKey:ClockKey]=value;}
+  public static void Apply(Rom rom,byte[] target){int clock,multiply;bool hasClock=rom.Project.Engine.Values.TryGetValue(ClockKey,out clock),hasMultiply=rom.Project.Engine.Values.TryGetValue(MultiplyKey,out multiply);if(!hasClock&&!hasMultiply)return;Verify(rom.Bytes);Action<int,int> write=(p,value)=>{if(target[p]!=value)rom.Budget.EnginePatched++;target[p]=(byte)value;};if(hasClock){Bin.Require(clock==0||clock==1,"Invalid GSU clock.");write(Clock,clock);}if(hasMultiply){Bin.Require(multiply==0||multiply==1,"Invalid GSU multiply mode.");write(InitialConfig,0x80|(multiply==1?32:0));write(ActiveConfig,multiply==1?32:0);}}
+ }
+ public sealed class SuperFxProperties {
+  readonly EngineSettings settings;readonly byte[] bytes;readonly bool originalHighDetail;public SuperFxProperties(EngineSettings s,byte[] b){settings=s;bytes=b;SuperFxSettings.Verify(b);var renderer=RendererAllocation.Find(b);originalHighDetail=renderer!=null&&renderer.Enabled;}
+  [Category("Rendering"),DisplayName("High detail (experimental)"),RefreshProperties(RefreshProperties.All),Description("216 independent horizontal world columns instead of 108 doubled columns; viewport remains 216 x 144. Uses native renderer, timing-protection and projectile helpers; Analyze reports required storage. Requires a compact ROM asset build or space reclaimed from unselected campaign maps. Higher rendering cost can reduce speed. Analyze checks available space; additional Engine helpers may not fit with all original maps. Turning this off in a ROM with the renderer installed keeps its storage reserved. Experimental; broader gameplay and hardware testing remain ongoing.")]
+  public bool HighDetail {get{int value;return settings.Values!=null&&settings.Values.TryGetValue(RendererSettings.Key,out value)?value!=0:originalHighDetail;}set{RendererSettings.Set(settings,bytes,value);}}
+  [Category("Timing"),DisplayName("GSU clock"),Description("Native GSUFAST register setting: approximately10.74 or21.48MHz on NTSC hardware. Changes the chip clock used by the ROM; does not select a different chip revision.")]
+  public SuperFxClock Clock {get{return (SuperFxClock)SuperFxSettings.Get(settings,bytes,false);}set{SuperFxSettings.Set(settings,bytes,false,(int)value);}}
+  [Category("Timing"),DisplayName("Fast multiplication"),Description("Native CONFIG bit5. Changes multiply timing in both initialization phases while preserving IRQ configuration.")]
+  public bool FastMultiply {get{return SuperFxSettings.Get(settings,bytes,true)!=0;}set{SuperFxSettings.Set(settings,bytes,true,value?1:0);}}
+  [Category("Compatibility"),DisplayName("Object list compatibility"),RefreshProperties(RefreshProperties.All),Description("Choose retail GSUREV2 ordering or the DoomFX GSUREV1/1A visible-object workaround. Applies to normal and high-detail rendering. Uses25 bytes of verified renderer padding for the normal path; high detail uses existing alignment space. Clock/multiply controls are separate. Chip identity and cartridge mapping remain determined by hardware or the emulator. Analyze checks native bank capacity.")]
+  public SuperFxObjectListMode ObjectListCompatibility{get{return (SuperFxObjectListMode)SuperFxRevisionSettings.Get(settings,bytes);}set{SuperFxRevisionSettings.Set(settings,bytes,(int)value);}}
+ }
+}

@@ -1,0 +1,47 @@
+using System;using System.Linq;using System.Collections.Generic;using System.Text;
+namespace DoomSNESed {
+ public sealed class PlayerDamageEffectsAllocation {
+  public const int Kind=97,Prefix=32,Entry=8;
+  static readonly byte[] Tag=Encoding.ASCII.GetBytes("DSTDMG01"),Header=Encoding.ASCII.GetBytes("DSTENG01");
+  public int Address,Capacity,Size;public bool Inherit,Custom;public PlayerDamageEffect[] Effects;
+  static int Align(int n){return (n+1)&~1;}
+  public static byte[] Data(int address,int capacity,IEnumerable<PlayerDamageEffect> entries,int reservation=0,bool inherit=true,bool custom=false){
+   Bin.Require(capacity>=1&&capacity<=18000&&entries!=null,"Invalid player damage configuration.");var effects=entries.OrderBy(e=>e.Definition).ToArray();foreach(var e in effects){e.Validate();Bin.Require(PlayerDamageEffectsSettings.Selector(e.Definition)&&e.Projectile==(e.Definition>=0x8000),"Unknown player damage selector/class.");}Bin.Require(effects.Length<=256&&effects.Select(e=>e.Definition).Distinct().Count()==effects.Length,"Duplicate or excessive damage effects.");
+   inherit=inherit&&effects.Any(e=>e.Definition<256);int wrapper=Prefix+effects.Length*Entry+2;
+   int count=PlayerDamageEffectsCode.Build(0x1e1000,0x1e6000,0x1e6800,effects,inherit?0x1e7000:0,custom).Length;
+   int storage=Align(wrapper+count),knockback=storage+PlayerConditionDamageStorageCode.Size,owners=knockback+PlayerDamageKnockbackCode.Size,length=Math.Max(reservation,16+owners+(inherit?PlayerDamageOwnerCode.Size:0)),p=address+16;
+   Bin.Require(address>=0x1e0000&&address<=0x1f0000-length&&length<=65535,"Player damage responses must fit native bank5e.");
+   var b=Enumerable.Repeat((byte)1,length-16).ToArray();Array.Clear(b,0,Prefix+effects.Length*Entry);Buffer.BlockCopy(Tag,0,b,0,Tag.Length);Bin.W16(b,8,custom?3:inherit?2:1);Bin.W16(b,28,custom?1:0);Bin.W16(b,24,inherit?owners:0);Bin.W16(b,26,inherit?1:0);Bin.W16(b,10,capacity);Bin.W16(b,12,effects.Length);Bin.W16(b,14,wrapper);Bin.W16(b,16,storage);Bin.W16(b,18,knockback);Bin.W16(b,20,address);Bin.W16(b,22,length);
+   for(int i=0;i<effects.Length;i++){var e=effects[i];int at=Prefix+i*Entry;Bin.W16(b,at,e.Definition);b[at+2]=(byte)e.Strength;b[at+3]=(byte)(e.Projectile?1:0);Bin.W16(b,at+4,e.StunTicks);}
+   Bin.W16(b,wrapper-2,address);byte[] part=PlayerDamageEffectsCode.Build(p+wrapper,p+storage,p+knockback,effects,inherit?p+owners:0,custom);Buffer.BlockCopy(part,0,b,wrapper,part.Length);part=PlayerConditionDamageStorageCode.Build((p+storage)&65535,capacity,-1);Buffer.BlockCopy(part,0,b,storage,part.Length);part=PlayerDamageKnockbackCode.Build((p+knockback)&65535);Buffer.BlockCopy(part,0,b,knockback,part.Length);if(inherit){part=PlayerDamageOwnerCode.Build((p+owners)&65535);Buffer.BlockCopy(part,0,b,owners,part.Length);}return EngineStorage.Wrap(b,Kind,30);
+  }
+  static PlayerDamageEffectsAllocation Read(byte[] data,int address){
+   Bin.Require(data!=null&&data.Length>=16+Prefix&&Bin.Matches(data,0,Header)&&Bin.U16(data,8)==Kind&&Bin.U16(data,10)==data.Length-16&&Bin.U16(data,12)==30&&Bin.U16(data,14)==1&&Bin.Matches(data,16,Tag)&&(Bin.U16(data,24)==1||Bin.U16(data,24)==2||Bin.U16(data,24)==3),"Invalid player damage ownership.");
+   int count=Bin.U16(data,28),capacity=Bin.U16(data,26);Bin.Require(count<=256&&data.Length>=16+Prefix+count*Entry,"Truncated player damage entries.");var entries=new PlayerDamageEffect[count];
+   for(int i=0;i<count;i++){int at=16+Prefix+i*Entry;Bin.Require(data[at+3]<=1,"Unknown damage effect flags.");entries[i]=new PlayerDamageEffect{Definition=Bin.U16(data,at),Strength=data[at+2],Projectile=data[at+3]!=0,StunTicks=Bin.U16(data,at+4)};}
+   Bin.Require(data.SequenceEqual(Data(address,capacity,entries,data.Length,Bin.U16(data,24)==2||Bin.U16(data,24)==3&&Bin.U16(data,42)!=0,Bin.U16(data,24)==3)),"Player damage code/metadata differs from its owned format.");return new PlayerDamageEffectsAllocation{Address=address,Capacity=capacity,Size=data.Length,Inherit=Bin.U16(data,24)==2||Bin.U16(data,24)==3&&Bin.U16(data,42)!=0,Custom=Bin.U16(data,24)==3,Effects=entries};
+  }
+  public static PlayerDamageEffectsAllocation Find(byte[] rom){
+   if(rom==null||rom.Length<0x200000||RomLayout.SourceBuilt(rom))return null;int h=PlayerDamageEffectsCode.Hook;if(Bin.Matches(rom,h,PlayerDamageEffectsCode.Native))return null;
+   bool bridge=rom[h]==0x22&&rom[h+1]==0xb8&&rom[h+2]==0xf0&&rom[h+5]==0xa8&&rom[h+6]==0x5e&&rom[h+7]==0x3d&&rom[h+8]==0x98;
+   if(!bridge){for(int at=0x1e0000;at<0x1f0000-48;at++)if(Bin.Matches(rom,at,Header)&&Bin.U16(rom,at+8)==Kind&&Bin.Matches(rom,at+16,Tag))throw new System.IO.InvalidDataException("Owned player damage entry hook is damaged.");return null;}
+   int code=0x1e0000+Bin.U16(rom,h+3);Bin.Require(code>=0x1e0030&&code<0x1f0000,"Damage entry is outside native bank5e.");int address=0x1e0000+Bin.U16(rom,code-2);Bin.Require(address>=0x1e0000&&address<=code-48&&address<0x1f0000-48,"Invalid damage owner pointer.");int length=16+Bin.U16(rom,address+10);Bin.Require(length>=48&&address<=0x1f0000-length,"Damage ownership exceeds its bank.");var result=Read(Bin.Slice(rom,address,length),address);Bin.Require(code==address+16+Bin.U16(rom,address+30)&&Bin.Matches(rom,h,PlayerDamageEffectsCode.Bridge(code))&&Bin.Matches(rom,PlayerDamageEffectsCode.Relay,PlayerDamageEffectsCode.RelayBytes()),"Damage hook/return relay differs from its owner.");return result;
+  }
+  public EngineBlob Blob(){return new EngineBlob{Kind=Kind,RequiredBank=30,InitialAddress=Address,Data=Data(Address,Capacity,Effects,Size,Inherit,Custom),Pointers=new[]{PlayerDamageEffectsCode.Hook+3}};}
+  static int Hooks(Rom source,byte[] target,int address,byte[] data){int changes=0;var hooks=new[]{new KeyValuePair<int,byte[]>(PlayerDamageEffectsCode.Hook,PlayerDamageEffectsCode.Bridge(address+16+Bin.U16(data,30))),new KeyValuePair<int,byte[]>(PlayerDamageEffectsCode.Relay,PlayerDamageEffectsCode.RelayBytes())};foreach(var hook in hooks)for(int i=0;i<hook.Value.Length;i++){if(source.Bytes[hook.Key+i]!=hook.Value[i])changes++;target[hook.Key+i]=hook.Value[i];}return changes;}
+  public static int Rebase(EngineBlob blob,Rom source,byte[] target,int address){int previous=0x1e0000+Bin.U16(blob.Data,36);var owner=Read(blob.Data,previous);byte[] data=Data(address,owner.Capacity,owner.Effects,owner.Size,owner.Inherit,owner.Custom);Buffer.BlockCopy(data,0,blob.Data,0,data.Length);Buffer.BlockCopy(data,0,target,address,data.Length);return Hooks(source,target,address,data);}
+  public static void Check(byte[] rom){var owner=Find(rom);if(owner==null)return;var condition=PlayerConditionAllocation.Find(rom);var programs=owner.Custom?PlayerDamageEffectsSettings.CustomPrograms(new EngineSettings(),rom):new NativeProjectileProgram[0];if(owner.Custom)Bin.Require(programs.Any(p=>p.HasPlayerResponse),"Custom projectile responses need their owned projectile catalog.");if(owner.Effects.Any(e=>e.StunTicks>0)||programs.Any(p=>p.PlayerStunTicks>0))Bin.Require(condition!=null&&condition.StunEnabled,"Movement stun needs its owned player-frame helper.");if(condition!=null)Bin.Require(condition.Capacity==owner.Capacity,"Player damage/stamina state capacities differ.");if(owner.Inherit){var graph=EnemyBlastAllocation.Find(rom);Bin.Require(graph!=null&&graph.AllProjectiles&&graph.TrackAll,"Enemy projectile responses need their coordinated shooter tracking graph.");}}
+  public static void Apply(Rom rom,byte[] target,List<Section> free){
+   var settings=rom.Project.Engine;var prior=Find(target);var source=Find(rom.Bytes);bool custom=PlayerDamageEffectsSettings.HasCustom(settings,rom.Bytes);if(source==null&&!custom&&!settings.Values.Keys.Any(PlayerDamageEffectsSettings.Resolve))return;var effects=PlayerDamageEffectsSettings.Entries(settings,rom.Bytes);int capacity=PlayerStaminaSettings.Get(settings,rom.Bytes,true);if(prior==null&&effects.Length==0&&!custom)return;
+   if(prior==null)PlayerDamageEffectsCode.ValidateLayout(target);int size=Data(0x1e0000,capacity,effects,custom:custom).Length;int address;
+   if(prior!=null&&size<=prior.Size){address=prior.Address;size=prior.Size;}
+   else{
+    if(prior!=null){for(int i=0;i<prior.Size;i++)target[prior.Address+i]=255;free.Add(new Section{Start=prior.Address,Size=prior.Size});Buffer.BlockCopy(PlayerDamageEffectsCode.Native,0,target,PlayerDamageEffectsCode.Hook,PlayerDamageEffectsCode.Native.Length);Array.Clear(target,PlayerDamageEffectsCode.Relay,PlayerDamageEffectsCode.RelaySize);rom.EngineBlocks.RemoveAll(b=>b.Kind==Kind);}
+    Func<Section,bool> fits=s=>s.Start>=0x1e0000&&s.Start+s.Size<=0x1f0000&&s.Size>=size;
+    if(!free.Any(fits))Bin.Require(EngineBankReservation.TryPack(rom,target,free,new[]{size},new[]{30})||EngineBankReservation.TryPackWorld(rom,target,free,new[]{size},new[]{30}),"Player damage responses need "+size+" bytes in native bank5e. "+rom.Budget.EnginePackingError);
+    var span=free.Where(fits).OrderBy(s=>s.Size).FirstOrDefault();Bin.Require(span!=null,"Player damage responses have no eligible native span.");address=span.Start;span.Start+=size;span.Size-=size;
+   }
+   var data=Data(address,capacity,effects,size,custom:custom);Buffer.BlockCopy(data,0,target,address,data.Length);rom.Budget.EnginePatched+=Hooks(rom,target,address,data);rom.EngineBlocks.RemoveAll(b=>b.Kind==Kind);rom.EngineBlocks.Add(new EngineBlob{Kind=Kind,RequiredBank=30,InitialAddress=address,Data=data,Pointers=new[]{PlayerDamageEffectsCode.Hook+3}});EngineStorage.AccountRetained(rom,target);
+  }
+ }
+}

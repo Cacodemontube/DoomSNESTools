@@ -1,0 +1,291 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,6 +19,8 @@
+         set(SNESRECOMP_BUILD_VERSION "dev")
+     endif()
+ endif()
++
++option(DOOM_TOOLS_PREVIEW "Build the tools-only PreviewEngine launcher" OFF)
+ 
+ set(SNESRECOMP_ROOT "${CMAKE_SOURCE_DIR}/snesrecomp" CACHE PATH
+     "Path to the snesrecomp checkout used by this game")
+@@ -93,13 +95,13 @@
+     set_property(SOURCE src/doom_renderer.c APPEND PROPERTY COMPILE_DEFINITIONS DOOM_TRIPLET_RESEARCH=1)
+ endif()
+ option(DOOM_SNESED_TEST "Enable the DoomSNESed test launcher and native level patches" OFF)
+-option(DOOM_TOOLS_PREVIEW "Build the tools-only PreviewEngine launcher" OFF)
++
+ if(DOOM_TOOLS_PREVIEW)
+     if(NOT WIN32 OR NOT DOOM_SNESED_TEST)
+         message(FATAL_ERROR "PreviewEngine requires Windows and DOOM_SNESED_TEST")
+     endif()
+     target_sources(DoomSNESRecomp PRIVATE src/preview_engine_gate.c)
+-    set_property(SOURCE src/main.c APPEND PROPERTY COMPILE_DEFINITIONS DOOM_TOOLS_PREVIEW=1)
++    target_compile_definitions(DoomSNESRecomp PRIVATE DOOM_TOOLS_PREVIEW=1)
+     set_target_properties(DoomSNESRecomp PROPERTIES OUTPUT_NAME "PreviewEngine")
+     target_link_libraries(DoomSNESRecomp PRIVATE user32)
+ endif()
+@@ -227,6 +229,8 @@
+ # Shared Dear ImGui pre-boot launcher (ROM picker, verification, display /
+ # audio / input settings). Self-contained: it brings its own ImGui, GL link and
+ # staged assets, and defines RECOMP_LAUNCHER so src/main.c compiles its GUI path.
++# Compact tools preview: no launcher, asset staging or code-generation wizard.
++if(NOT DOOM_TOOLS_PREVIEW)
+ set(RECOMP_UI_ROOT "${CMAKE_SOURCE_DIR}/recomp-ui" CACHE PATH
+     "Root directory of the recomp-ui launcher repo")
+ if(NOT EXISTS "${RECOMP_UI_ROOT}/recomp_ui.cmake")
+@@ -260,6 +264,14 @@
+ target_include_directories(DoomSNESRecomp PRIVATE
+     ${SNESRECOMP_ROOT}/host
+     ${RECOMP_UI_ROOT}/src)
++
++else()
++    target_compile_options(DoomSNESRecomp PRIVATE $<$<COMPILE_LANG_AND_ID:C,GNU>:-Os> $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Os>)
++    if(MINGW)
++        target_compile_options(DoomSNESRecomp PRIVATE -ffunction-sections)
++        target_link_options(DoomSNESRecomp PRIVATE -Wl,--gc-sections -s)
++    endif()
++endif()
+ 
+ option(DOOM_XBAND_EXPERIMENT "Build isolated XBAND setup/protocol research prototype" OFF)
+ if(DOOM_XBAND_EXPERIMENT)
+--- a/snesrecomp/runner/src/desktop/host_main.c
++++ b/snesrecomp/runner/src/desktop/host_main.c
+@@ -79,7 +79,7 @@
+ #include "snes_osd.h"
+ #include "snes_runahead.h"
+ 
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+ #include "mod_runtime.h"
+ #endif
+ 
+@@ -134,6 +134,9 @@
+   uint32 modifiers;
+   SDL_JoystickID joystick_id;
+   SDL_Joystick *joystick;      /* raw (unmapped) joystick, else NULL */
++#ifdef DOOM_TOOLS_PREVIEW
++  SDL_GameController *controller;
++#endif
+   bool raw_joystick;
+   uint8 index;
+   uint8 axis_buttons;
+@@ -151,6 +154,10 @@
+ static void SwitchDirectory(void);
+ static void EnsureConfigIniNextToExe(const char *exe_path);
+ static void OpenOneGamepad(int i);
++#ifdef DOOM_TOOLS_PREVIEW
++static int PreviewInputSelftest(void);
++static void OpenAllGamepads(void);
++#endif
+ static void OpenOneJoystick(int i);
+ static uint32 GetActiveControllers(void);
+ static void HandleVolumeAdjustment(int volume_adjustment);
+@@ -1517,8 +1524,15 @@
+   case SDL_CONTROLLERDEVICEREMOVED:
+     gi = GetGamepadInfo(SNESRECOMP_SDL_EVENT_DEVICE(*event));
+     if (gi) {
++#ifdef DOOM_TOOLS_PREVIEW
++      g_pad_buttons &= ~(0x0fffu << (gi->index*12));
++      if(gi->controller)SDL_GameControllerClose(gi->controller);
++#endif
+       memset(gi, 0, sizeof(GamepadInfo));
+       gi->joystick_id = -1;
++#ifdef DOOM_TOOLS_PREVIEW
++      OpenAllGamepads();
++#endif
+     }
+     return true;
+   case SDL_CONTROLLERAXISMOTION:
+@@ -1544,9 +1558,15 @@
+   case SDL_JOYDEVICEREMOVED:
+     gi = GetGamepadInfo(event->jdevice.which);
+     if (gi && gi->raw_joystick) {
++#ifdef DOOM_TOOLS_PREVIEW
++      g_pad_buttons &= ~(0x0fffu << (gi->index*12));
++#endif
+       if (gi->joystick) SDL_JoystickClose(gi->joystick);
+       memset(gi, 0, sizeof(GamepadInfo));
+       gi->joystick_id = -1;
++#ifdef DOOM_TOOLS_PREVIEW
++      OpenAllGamepads();
++#endif
+     }
+     return true;
+   case SDL_JOYAXISMOTION:
+@@ -2418,7 +2438,7 @@
+ 
+ /* ── Mods / launcher / netplay glue ───────────────────────────────────────── */
+ 
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+ static int g_mods_ready;
+ #endif
+ 
+@@ -2556,9 +2576,13 @@
+   SDL_free(joysticks);
+ #endif
+   if (njs == 0) {
++#ifdef DOOM_TOOLS_PREVIEW
++    printf("[PreviewEngine] Keyboard active; connect a controller at any time.\n");
++#else
+     printf("[Gamepad] No joysticks detected. "
+            "On Windows, plug controller in BEFORE launching, "
+            "or check that XInput drivers are installed.\n");
++#endif
+   }
+ }
+ 
+@@ -2686,7 +2710,7 @@
+   gi->mods = NULL;
+   if (game->mods_provider)
+     gi->mods = (const RecompLauncherCModProvider *)game->mods_provider();
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+   if (!gi->mods && g_mods_ready)
+     gi->mods = snes_mod_runtime_launcher_provider_c();
+ #endif
+@@ -3158,7 +3182,7 @@
+   tier2_capture_configure(args.expose_coverage_mod || g_config.expose_coverage_mod,
+                           g_config.coverage_capture, args.coverage_capture);
+ 
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+   /* Before the launcher, which needs the provider to show the Mods page.
+    * The catalog is mods/preloaded beside the executable, staged by the build;
+    * an empty one is valid. */
+@@ -3339,7 +3363,7 @@
+   }
+ #endif
+ 
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+   /* Resolve the enabled features against THIS ROM and persist the plan. A
+    * rejected plan (wrong ROM for a package, a plugin nothing registered) is a
+    * refusal, not a silent fallback. */
+@@ -3468,7 +3492,7 @@
+     Die(buf);
+     return 1;
+   }
+-#if SNESRECOMP_ENABLE_MODS
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW)
+   /* Plugins act on a machine that exists: after SnesInit, before frame 1. */
+   if (g_mods_ready)
+     snes_mod_runtime_activate_plugins_c();
+@@ -3485,7 +3509,7 @@
+ #if defined(SNESRECOMP_NET_ROLLBACK)
+     snes_netplay_rb_set_replay_frame(NetplayReplayFrame);
+ #endif
+-#if SNESRECOMP_ENABLE_MODS && defined(SNESRECOMP_NET_ROLLBACK)
++#if SNESRECOMP_ENABLE_MODS && !defined(DOOM_TOOLS_PREVIEW) && defined(SNESRECOMP_NET_ROLLBACK)
+     /* A mod that patches guest memory is simulation state. The host
+      * publishes its effective set and every peer must confirm it before
+      * the match may start; two peers on different sets cannot stay in
+@@ -3650,7 +3674,14 @@
+   if (!g_netplay_session) RtlReadSram();
+ 
+   OverlaySelftestPadAttach();
++#ifdef DOOM_TOOLS_PREVIEW
++  g_config.enable_gamepad[0]=1;g_config.enable_gamepad[1]=0;
++  g_config.player_src[0]=1;g_config.player_src[1]=0;
++  if(HostGetenv("PREVIEW_INPUT_SELFTEST")){if(!PreviewInputSelftest())g_script_failed=1;}
++  else OpenAllGamepads();
++#else
+   OpenAllGamepads();
++#endif
+ 
+   if (g_config.autosave && !g_netplay_session)
+     HandleCommand(kKeys_Load + 0, true);
+@@ -4427,6 +4458,12 @@
+     p1 = g_game->auxiliary_input(0, (uint16_t)p1);
+     p2 = g_game->auxiliary_input(1, (uint16_t)p2);
+   }
++#ifdef DOOM_TOOLS_PREVIEW
++  /* Keyboard is the fallback; a connected pad owns the gameplay controls.
++   * Hotkeys/window controls remain available. Never merge stale held input. */
++  if(g_gamepad[0].joystick_id!=-1)p1=0;
++  p2=0;
++#endif
+   g_input_state = p1 | (p2 << 12);
+ }
+ 
+@@ -4587,7 +4624,13 @@
+   int found_idx = -1;
+   for (int k = 0; k < 3; k++) {
+     uint8 j = scan_order[k];
+-    if (j < 2 && g_config.enable_gamepad[j] && (k == 0 || g_gamepad[j].joystick_id == -1)) {
++    if (j < 2 && g_config.enable_gamepad[j] && (
++#ifdef DOOM_TOOLS_PREVIEW
++        g_gamepad[j].joystick_id == -1
++#else
++        k == 0 || g_gamepad[j].joystick_id == -1
++#endif
++      )) {
+       found_idx = j;
+       break;
+     }
+@@ -4599,7 +4642,13 @@
+     memset(gi, 0, sizeof(GamepadInfo));
+     gi->index = found_idx;
+     gi->joystick_id = joystick_id;
+-  }
++#ifdef DOOM_TOOLS_PREVIEW
++    gi->controller=controller;
++#endif
++  }
++#ifdef DOOM_TOOLS_PREVIEW
++  else SDL_GameControllerClose(controller);
++#endif
+ }
+ 
+ static void OpenOneJoystick(int i) {
+@@ -4916,3 +4965,49 @@
+   /* Anchor declined (read-only install): fall back to the exe-relative write. */
+   WriteDefaultConfigIni(exe_path);
+ }
++
++#ifdef DOOM_TOOLS_PREVIEW
++/* Optional finite SDL test of the actual preview polling/device paths. */
++static int PreviewInputSelftest(void) {
++  uint8 keys[SDL_SCANCODE_COUNT] = {0};
++  keys[SDL_SCANCODE_UP] = 1;
++  PollKeyboardControls(keys);
++  int keyboard = (g_input_state & 0x0fff) != 0;
++#if SNESRECOMP_SDL3
++  SDL_VirtualJoystickDesc desc; SDL_INIT_INTERFACE(&desc);
++  desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
++  desc.nbuttons=15;desc.name="PreviewEngine input test";
++  SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
++  SDL_Joystick *pad=id?SDL_OpenJoystick(id):NULL;
++#else
++  int id=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,SDL_CONTROLLER_AXIS_MAX,15,0);
++  SDL_Joystick *pad=id>=0?SDL_JoystickOpen(id):NULL;
++#endif
++  if(!pad){fprintf(stderr,"[preview_input_selftest] FAIL virtual device: %s\n",SDL_GetError());return 0;}
++  g_selftest_pad=pad;OpenOneGamepad(id);
++  int connected=g_gamepad[0].joystick_id==SDL_JoystickInstanceID(pad);
++  PollKeyboardControls(keys);int exclusive=(g_input_state & 0x0fff)==0;
++  SelftestPadSet(0,true);
++#if SNESRECOMP_SDL3
++  SDL_UpdateJoysticks();
++#else
++  SDL_JoystickUpdate();
++#endif
++  SDL_PumpEvents();SDL_Event event;while(SDL_PollEvent(&event))HandleDeviceEvent(&event);
++  int button=(g_pad_buttons&0x0fff)!=0;
++#if SNESRECOMP_SDL3
++  SDL_DetachVirtualJoystick(id);
++#else
++  SDL_JoystickDetachVirtual(id);
++#endif
++  SDL_PumpEvents();while(SDL_PollEvent(&event))HandleDeviceEvent(&event);
++  int released=g_gamepad[0].joystick_id==-1&&(g_pad_buttons&0x0fff)==0;
++  g_selftest_pad=NULL;SDL_JoystickClose(pad);
++  PollKeyboardControls(keys);int fallback=(g_input_state&0x0fff)!=0;
++  PollKeyboardControls((uint8[SDL_SCANCODE_COUNT]){0});
++  int ok=keyboard&&connected&&exclusive&&button&&released&&fallback;
++  fprintf(stderr,"[preview_input_selftest] %s keyboard=%d connect=%d exclusive=%d button=%d release=%d fallback=%d\n",ok?"PASS":"FAIL",keyboard,connected,exclusive,button,released,fallback);
++  return ok;
++}
++#endif
++

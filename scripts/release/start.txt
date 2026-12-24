@@ -1,0 +1,169 @@
+Convert a Doom 1 PWAD
+
+1. Choose a Doom SNES ROM and a PWAD. In Maps, check the levels to keep.
+   Use Episode... to select an episode, or All for the full list.
+   Click a map name to view its layout without changing the selection.
+2. Keep the original map numbers or choose Arrange maps... to move a
+   level, swap positions or change how secret exits work. Leaving out
+   E1M6, for example, takes the player from E1M5 straight to E1M7.
+   Map Names shows the PWAD titles used by the automap and XBAND.
+3. Open Map advice... for a read-only comparison. Analyze map checks
+   one level, even if unchecked. Analyze checked tests your selection.
+   Whole PWAD checks all levels. Large sets can take several minutes.
+   Select a result for the reason, changes and likely problem views.
+   Copy or save the report. Close the window to choose a method.
+4. Simple optimization keeps the base renderer. Complex views can
+   glitch or crash. Enhanced optimization adds drawing fixes to the
+   output ROM. Busy views can slow down. Both may change layout and
+   objects. Review proposed omissions and substitutions. Simple asks
+   first if a map needs separate boss trigger code. Engine settings
+   and existing ROM changes still apply. Keep your original ROM.
+   Compare sizes uses your current ROM fixes. Choose Use 2 MiB or
+   Use 4 MiB to accept a plan. Back to map keeps the current settings.
+   Undo optimization restores the previous settings and checked levels.
+   Under Optimization > ROM fixes, select individual fixes and use
+   Fit with my fixes. Clear Use my fixes when fitting from this tab
+   to let Use recommendations choose fixes. The two Maps presets
+   always apply their own choices. New imports start with fixes off.
+   If a low ledge shows a repeated sky in an older Enhanced build,
+   open the SFC with PWAD empty, keep the same ROM size and use
+   Build ROM with a new name. The tools update supported drawing
+   protection automatically. New Enhanced builds include the fix.
+5. For geometry or object changes, use Manual settings. Start with
+   Keep layout or Fit large maps. Under Concessions allow changes to
+   objects, layout or both. Use Analyze selection before building.
+6. In Maps, choose View risks... and check Open doors and All openings.
+   Use Openings... to simulate individual doors and tagged sectors.
+   The estimates cannot predict every view. Preview and check optional
+   changes to steps, strips and shelves before applying them.
+7. Choose Build ROM and save to a new name. Start a fresh game without
+   an old emulator state. Only checked maps are built. A single level
+   goes to the episode 3 ending. Keep the .sntproj to edit in either tool.
+   In DoomSNESed, View > View risks... lets you inspect a spot in 3D.
+   On a clean-base PWAD project you can also change the drawing mode.
+   Use Apply to project, save the project, and rebuild the game.
+
+Cartridge size and drawing
+
+With a clean USA ROM, both sizes can use up to 27 map positions if the
+maps fit. The default 2 MiB plan compares groups across episodes. Review
+all FIT entries. For less simplification, clear Fit more maps in 2 MiB
+under Optimization > ROM space and optimize again. Choose 4 MiB to use
+additional ROM banks in a supporting Super FX emulator such as Mesen.
+Both sizes share the game's working memory limits.
+
+For a freeze at an opening door, try Protect drawing memory and Redraw
+crowded views in smaller sections. Extra passes can reduce frame rate.
+Distant surfaces or actors may still be hidden in extreme views. For
+higher speed you can keep the protection and turn off redraws. Check
+the report for unavailable settings. Save the original ROM separately.
+
+Music for your maps
+
+Select a level in Music to hear its ROM track or import a MIDI, MUS
+or RMI score. E1M6, E2M2, E2M5, E2M7 and E3M5 appear as you fill them.
+If you move a level, its imported track moves with it. You can also
+open a compiled ROM without a PWAD and replace the music on its maps.
+
+Long songs
+
+In Music > Convert / Edit, choose Auto convert / fit at Original sample
+quality. Keep the ending can combine doubled notes and simplify dense
+sections. Automatic instrument matching can try related smaller samples.
+Review the report and listen to the result. For specific sounds, keep
+your current assignments. Six music voices leave two for sound effects.
+
+New Game difficulties and episodes
+
+* Open Engine > Screens and menus > Difficulties and episodes.
+* Turn on Customize New Game. Check the rows to keep or click Only
+  beside a difficulty or episode. Empty episodes are hidden automatically.
+* Click the previews to try the skull. Build the ROM and press Start
+  during play, then choose New Game. Each checked difficulty can start
+  any checked episode with maps, starting on its first included map.
+* For one route, turn on Continuous campaign. Choose a difficulty at
+  startup to begin on the first included map. The game skips episode
+  selection and keeps weapons, health, armor and ammo between episodes.
+  Keys reset each level. XBAND practice and demos keep their startup.
+* Keep at least one difficulty and one playable episode. Clear Customize
+  New Game to restore the original rules. Use Maps to remove levels.
+
+Sculptured Software logo and demo playlist
+
+* In Engine > Screens and menus > Title screen > Startup, enable
+  Sculptured Software logo sound to play the original effect during
+  the light sweep. The effect uses the existing sound bank.
+* In Engine > Screens and menus > Demo playback, select a level and
+  choose Record gameplay... to add a controller recording. Turn on
+  Play demos after title. Shuffle each round plays all recordings once
+  in a random order. Turn it off to follow the list in order.
+* The playlist shows each recording's ROM cost and the shared player
+  cost. Up to 32 clips can fit if space allows. Save a .sntproj to keep
+  custom names. Mouse input is not recorded.
+
+Weapon cycling in DoomSNESconv
+
+* Open Engine > Controls > Controller buttons. Enable
+  L + R + Up / Down weapon cycling. Rebuild an older affected ROM
+  to upgrade the controller code.
+* Hold both shoulder buttons together to stop movement and turning.
+  Tap Up for the next weapon you own or Down for the previous one.
+  Release the direction between steps. Releasing the shoulders restores
+  normal controls. In PreviewEngine, try C + V with the arrow keys.
+  For macros, allow at least two frames each for a press and a release.
+  A one-frame tap can fall between controller reads.
+
+XBAND for one player
+
+* Open Engine > Screens and menus > XBAND practice.
+  Turn on XBAND level select. Let the title finish or press Start.
+  The list zooms into view with the assigned intermission song.
+  Use Up and Down, then confirm with Start, A, B, X or Y.
+* Timer and roulette starts a spin when time runs out. Press Select to
+  spin early. Set the countdown from 1 to 99 seconds. Turn the option
+  off to browse at your own pace. Only enabled maps appear. A single
+  map has no roulette. The separate title menu is still available
+  when XBAND level select is off.
+* Player start can use Player 1, pick a safe deathmatch start for the
+  level or choose again after each death. Enable shuffling before
+  converting a PWAD to keep its deathmatch starts.
+* Try multiplayer items, multiplayer enemies or enemy-free practice
+  independently. The report lists any extras skipped at the native
+  object limits. Hiding enemies also hides friendly actors and can
+  prevent boss exits.
+
+More options in DoomSNESconv
+
+* Engine > Environment > Distance sounds
+  Set the near, middle and far samples for a sound event. Drag the
+  listener to try different distances and volumes.
+* Engine > Weapons > Stock weapons
+  Adjust Fist and Chainsaw reach and their shared height limit. Drag
+  the target in the preview. For guns, open Ammunition and set the
+  cost to 0 through 127 rounds per attack.
+* Engine > Environment > Mirror mode
+  Reverse the world, automap, turning and strafing. Text, the weapon
+  and HUD remain readable. Map geometry and artwork stay unchanged.
+
+Map inspection in DoomSNESed
+
+Open View > Map inspection, click Inspect or press F8. Press Esc or F8
+to return. Double-click a result to select an object or line for editing.
+
+* Monster sight. Pick an observer with the left button and a target with
+  the right button. Compare open and closed doors.
+* Blast cover. Click an impact point. Hold Shift to avoid snapping.
+* Collision grid. Left-click a start and right-click a destination.
+* Spawns and capacity. Compare skills, practice flags, available starts
+  and object limits. Mark supported enemies or pickups Multiplayer only
+  in Objects mode and keep their skill flags.
+
+The inspection overlays estimate what happens at the current positions.
+Test moving actors and doors in the game. F5 checks the map. F6 saves
+a compatible active preview patch. F9 starts a test.
+
+Before building
+
+Analyze before building. The 1995 ROM can run out of space even with a
+single feature enabled. A custom campaign with fewer maps may free space.
+Inspect the report and test the result. Review the checked levels before saving.

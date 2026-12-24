@@ -1,0 +1,18 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+namespace DoomSNESed {
+    public static class CompanyMusicTests {
+        static void Check(bool value,string message){Bin.Require(value,"Company music: "+message);}
+        public static void Run(string path,string output){
+            Directory.CreateDirectory(output);string resources=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"editor-data");var rom=new Rom(path,resources);Check(MusicTargets.Read(rom.Bytes,MusicTargets.CompanyLogo)==0x0503&&MusicTargets.Canonical("LOGO")==MusicTargets.CompanyLogo,"original Logo2.a E1M2 assignment");
+            using(var form=new ConverterForm()){var flags=BindingFlags.Instance|BindingFlags.NonPublic;((TextBox)typeof(ConverterForm).GetField("romPath",flags).GetValue(form)).Text=path;typeof(ConverterForm).GetMethod("RefreshAudioMaps",flags).Invoke(form,null);var list=(ListBox)typeof(ConverterForm).GetField("musicMaps",flags).GetValue(form);Check(list.Items.Cast<string>().Contains(MusicTargets.CompanyLogo),"logo missing from music UI");var tabs=(TabControl)typeof(ConverterForm).GetField("tabs",flags).GetValue(form);Check(tabs.TabPages[1].Text=="Optimization"&&tabs.TabPages[2].Text=="Engine","Engine is not next to Optimization");}
+            new MusicRouteProperties(rom,rom.Project.Engine,29).Track=MusicScene.Title;byte[] routed=rom.Compile();Check(MusicTargets.Read(routed,MusicTargets.CompanyLogo)==MusicTargets.Read(rom.Bytes,MusicTargets.Title),"Engine logo route not emitted");Check(MusicTargets.Read(routed,MusicTargets.Title)==MusicTargets.Read(rom.Bytes,MusicTargets.Title),"logo route changed title target");rom.SavePatch(Path.Combine(output,"logo-order.dse"),routed);File.WriteAllBytes(Path.Combine(output,"logo-order.sfc"),routed);
+            var imported=new Rom(path,resources);var score=new ImportedMusic{Name="Company logo fixture",Report="",Seconds=2};score.Notes.Add(new MusicNote{Start=0,End=.5,Key=60,Velocity=100});var settings=new MusicSettings();settings.Assignments.Add(new MusicAssignment{Patch=44});var music=MusicImport.Convert(score,MusicTargets.CompanyLogo,6,0,false,settings);imported.Project.RetailAssets=true;imported.Project.CompactAssets=true;imported.Project.Audio.Music.Add(music);byte[] built=imported.Compile();int song=MusicTargets.Read(built,MusicTargets.CompanyLogo),module=song>>8;Check(module>=21&&AudioRom.Module(built,module).SequenceEqual(MusicBank.PreviewRam(imported.Bytes,music)),"logo upload differs from converted SPC preview");Check(built.Skip(AudioRom.SongTable).Take(54).SequenceEqual(imported.Bytes.Skip(AudioRom.SongTable).Take(54))&&MusicTargets.Read(built,MusicTargets.Title)==MusicTargets.Read(imported.Bytes,MusicTargets.Title)&&MusicTargets.Read(built,MusicTargets.Intermission)==MusicTargets.Read(imported.Bytes,MusicTargets.Intermission),"logo import changed another assignment");
+            string exported=Path.Combine(output,"logo-music.sfc");File.WriteAllBytes(exported,built);imported.SaveProject(Path.Combine(output,"logo-music.sned"));imported.SavePatch(Path.Combine(output,"logo-music.dse"),built);var reopened=new Rom(path,resources);reopened.LoadProject(Path.Combine(output,"logo-music.sned"));Check(reopened.Compile().SequenceEqual(built),"logo SNED persistence");
+            File.WriteAllText(Path.Combine(output,"company-music-results.txt"),"PASS: verified Logo2.a loader and retail E1M2 cue; Company logo music in Music UI and Engine routes; Engine beside Optimization; independent import/routing; exact native SPC upload/preview; unchanged other assignments; SNED persistence.\r\n");
+        }
+    }
+}
